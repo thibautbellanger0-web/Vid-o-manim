@@ -315,27 +315,65 @@ def becher(niveau=1.8, c=EAU_N, op=0.35, w=2.2, h=2.6):
     return VGroup(liq, paroi)
 
 
-def fiole_j(c=EAU_N, op=0.35, r=0.85, plein=1.0):
-    """Fiole jaugée : [0] liquide du ballon, [1] liquide du col, [2] verre, [3] trait de jauge."""
-    ballon = Circle(radius=r, stroke_color=WHITE, stroke_width=3)
-    col = Rectangle(width=r * 0.36, height=r * 2.0, stroke_color=WHITE, stroke_width=3)
-    col.next_to(ballon, UP, buff=-0.06)
-    liq_b = Circle(radius=r - 0.05, stroke_width=0, fill_color=c, fill_opacity=op).move_to(ballon)
-    liq_c = Rectangle(width=r * 0.36 - 0.05, height=r * 1.1 * plein, stroke_width=0, fill_color=c,
-                      fill_opacity=op).align_to(col, DOWN)
-    trait = Line(LEFT * r * 0.3, RIGHT * r * 0.3, color=WHITE, stroke_width=3).move_to(
-        col.get_bottom() + UP * r * 1.1)
-    return VGroup(liq_b, liq_c, VGroup(ballon, col), trait)
+def _profil(rf, y0, y1, n=60, dr=0.0):
+    """Contour fermé d'un objet de révolution vu de face : rf(y) = demi-largeur, de y0 à y1."""
+    ys = [y0 + (y1 - y0) * k / n for k in range(n + 1)]
+    droite = [[max(rf(y) - dr, 0.005), y, 0] for y in ys]
+    gauche = [[-max(rf(y) - dr, 0.005), y, 0] for y in reversed(ys)]
+    return droite + gauche
+
+
+def fiole_j(c=EAU_N, op=0.35, r=0.85, niveau_col=1.0):
+    """Fiole jaugée dessinée d'après son profil réel : fond plat, panse ronde, long col.
+    [0] liquide de la panse, [1] liquide du col (jusqu'au trait), [2] VGroup(verre, repère du col), [3] trait de jauge."""
+    R = r
+    yc, rn = 0.75 * R, 0.16 * R
+    ys = yc + 1.25 * R                              # fin de l'épaule (raccord panse / col)
+    yj = ys
+    H = yj + 2.1 * R                               # haut du col
+    yt = yj + 1.35 * R                             # trait de jauge
+
+    def rf(y):
+        if y <= yc:                                # bas de la panse : sphère tronquée (fond plat)
+            return math.sqrt(max(R * R - (y - yc) ** 2, 0))
+        if y <= ys:                                # épaule en poire jusqu'au col
+            u = (y - yc) / (ys - yc)
+            return rn + (R - rn) * ((1 + math.cos(PI * u)) / 2) ** 0.9
+        r_ = rn
+        if y > H - 0.12:
+            r_ += (y - (H - 0.12)) * 0.25          # léger évasement du col
+        return r_
+    verre = Polygon(*_profil(rf, 0, H, 90), stroke_color=WHITE, stroke_width=2.5, fill_opacity=0)
+    liq_b = Polygon(*_profil(rf, 0.04, yj - 0.05, 60, 0.05), stroke_width=0, fill_color=c, fill_opacity=op)
+    liq_c = Polygon(*_profil(rf, yj - 0.05, yj - 0.05 + (yt - yj) * niveau_col, 10, 0.04), stroke_width=0,
+                    fill_color=c, fill_opacity=op)
+    col = Rectangle(width=2 * rn, height=H - yj, stroke_width=0, fill_opacity=0).move_to([0, (yj + H) / 2, 0])
+    trait = Line([-rn - 0.12, yt, 0], [rn + 0.12, yt, 0], color=WHITE, stroke_width=2.5)
+    g = VGroup(liq_b, liq_c, VGroup(verre, col), trait)
+    g.shift(DOWN * H / 2)
+    return g
 
 
 def pipette_j(c=EAU_N, op=0.6, h=2.6):
-    tube = Rectangle(width=0.16, height=h, stroke_color=WHITE, stroke_width=2.5)
-    bulbe = Ellipse(width=0.42, height=0.75, stroke_color=WHITE, stroke_width=2.5).move_to(tube.get_center())
-    liq = Ellipse(width=0.36, height=0.68, stroke_width=0, fill_color=c, fill_opacity=op).move_to(bulbe)
-    pointe = Polygon(tube.get_corner(DL), tube.get_corner(DR), tube.get_bottom() + DOWN * 0.3,
-                     stroke_color=WHITE, stroke_width=2.5)
-    trait = Line(LEFT * 0.16, RIGHT * 0.16, color=WHITE, stroke_width=2.5).move_to(tube.get_center() + UP * 0.8)
-    return VGroup(liq, tube, bulbe, pointe, trait)
+    """Pipette jaugée d'après son profil réel : pointe effilée, tube fin, renflement allongé, trait de jauge.
+    [0] liquide (jusqu'au trait), [1] verre, [2] trait."""
+    rt, rb = 0.05, 0.19
+    yb0, yb1 = 0.30 * h, 0.62 * h                  # renflement
+
+    def rf(y):
+        if y < 0.12 * h:
+            return 0.018 + (rt - 0.018) * y / (0.12 * h)
+        if yb0 <= y <= yb1:
+            u = (y - yb0) / (yb1 - yb0)
+            return rt + (rb - rt) * math.sin(PI * u) ** 0.6
+        return rt
+    ytr = 0.80 * h
+    verre = Polygon(*_profil(rf, 0, h, 120), stroke_color=WHITE, stroke_width=2, fill_opacity=0)
+    liq = Polygon(*_profil(rf, 0.02, ytr, 100, 0.025), stroke_width=0, fill_color=c, fill_opacity=op)
+    trait = Line([-rt - 0.1, ytr, 0], [rt + 0.1, ytr, 0], color=WHITE, stroke_width=2)
+    g = VGroup(liq, verre, trait)
+    g.shift(DOWN * h / 2)
+    return g
 
 
 def cuve(c=SOL, op=0.45, w=0.9, h=1.5):
@@ -744,10 +782,10 @@ class Correction(Scene):
         self.at(T["dil"])
         self.titre_ = tx("La dilution", 40, WHITE, bold=True).move_to(UP * 2.85)
         self.apparait(self.titre_, rt=0.6)
-        BM = becher(niveau=1.6, c=CC_, op=0.45, w=1.8, h=2.0).move_to([-5.2, -1.3, 0])
+        BM = becher(niveau=1.6, c=CC_, op=0.45, w=1.8, h=2.0).move_to([-5.2, -1.0, 0])
         LBM = tx("solution mère", 24, SOFT).next_to(BM, DOWN, buff=0.2)
-        PIP = pipette_j(CC_, 0.0, h=2.0).move_to([-5.2, 1.0, 0])
-        FIO = fiole_j(CC_, 0.0, r=0.8).move_to([2.6, -1.3, 0])
+        PIP = pipette_j(CC_, 0.0, h=2.4).move_to([-5.2, 0.4, 0])
+        FIO = fiole_j(CC_, 0.0, r=0.8).move_to([3.2, -1.0, 0])
         LFI = tx("fiole jaugée", 24, SOFT).next_to(FIO, DOWN, buff=0.2)
         self.p(FadeIn(BM), FadeIn(LBM), FadeIn(PIP), FadeIn(FIO), FadeIn(LFI), rt=1.0)
         self.at(T["prelev"])
@@ -763,22 +801,22 @@ class Correction(Scene):
                FIO[0].animate.set_fill(CC_, opacity=0.6), rt=1.0)
         self.at(T["complete"])
         PISSETTE = tx("+ eau distillée", 26, EAU_N).next_to(FIO[2][1], RIGHT, buff=0.3)
-        self.p(FadeOut(PIP), FadeIn(PISSETTE), rt=0.6)
+        self.p(FadeOut(PIP_G), FadeIn(PISSETTE), rt=0.6)
         self.p(FIO[0].animate.set_fill(CC_, opacity=0.2), FIO[1].animate.set_fill(CC_, opacity=0.2), rt=1.5)
         self.p(Indicate(FIO[3], color=HL, scale_factor=1.3), rt=0.8)
         self.at(T["idee"])
         IDEE = VGroup(tx("On ajoute de l'eau,", 30, WHITE), tx("pas de soluté", 30, WHITE, bold=True)).arrange(
-            DOWN, aligned_edge=LEFT, buff=0.12).move_to([-1.3, 1.2, 0])
+            DOWN, aligned_edge=LEFT, buff=0.12).move_to([-1.3, 1.3, 0])
         self.apparait(IDEE, rt=0.6)
         self.souligner(IDEE[1])
         self.at(T["n_cons"])
-        NC = mx(r"n_{\text{pipette}} = n_{\text{fiole}}", WHITE, 52).move_to([-1.3, -0.2, 0])
+        NC = mx(r"n_{\text{pipette}} = n_{\text{fiole}}", WHITE, 50).move_to([-1.3, 0.1, 0])
         self.p(FadeIn(NC), rt=0.6)
         self.p(Indicate(PART_F, color=HL, scale_factor=1.15), rt=0.8)
         self.at(T["rel_dil"])
-        RELD = row(mx(r"C_{\text{pipette}}", CC_, 52), mx(r"\times", WHITE, 52), mx(r"V_{\text{pipette}}", VV_, 52),
-                   mx("=", WHITE, 52), mx(r"C_{\text{fiole}}", CC_, 52), mx(r"\times", WHITE, 52),
-                   mx(r"V_{\text{fiole}}", VV_, 52), buff=0.15).move_to([-0.5, -3.15, 0])
+        RELD = row(mx(r"C_{\text{pipette}}", CC_, 40), mx(r"\times", WHITE, 40), mx(r"V_{\text{pipette}}", VV_, 40),
+                   mx("=", WHITE, 40), mx(r"C_{\text{fiole}}", CC_, 40), mx(r"\times", WHITE, 40),
+                   mx(r"V_{\text{fiole}}", VV_, 40), buff=0.15).move_to([-1.2, -3.1, 0])
         self.p(Write(VGroup(*RELD[0:3])), rt=1.2)
         self.at(T["rel_fiole"])
         self.p(Write(VGroup(*RELD[3:])), rt=1.2)
@@ -811,8 +849,8 @@ class Correction(Scene):
                    frac(row(mx(r"C_{\text{fiole}}", CC_, 56), mx(r"\times", WHITE, 56), mx(r"V_{\text{fiole}}", VV_, 56),
                             buff=0.12),
                         mx(r"C_{\text{pipette}}", CC_, 56)), buff=0.2)
-        LIT2.move_to([0, 0.75, 0]).align_to([-1.5, 0, 0], LEFT)
-        self.deduire_formes(RELD.copy(), LIT2, rt=1.5)
+        LIT2.move_to([0, 1.2, 0]).align_to([-1.5, 0, 0], LEFT)
+        self.deduire_formes(RELD.copy(), LIT2, FadeOut(RELD), rt=1.5)
         self.encadre(LIT2, rt=0.8)
         self.at(T["an2"])
         nA = val("5", (r"\mathrm{g\cdot}", r"\mathrm{L^{-1}}"), WHITE, 46)
@@ -820,7 +858,7 @@ class Correction(Scene):
         dA = val("20", (r"\mathrm{g\cdot}", r"\mathrm{L^{-1}}"), WHITE, 46)
         AN2 = row(mx(r"V_{\text{pipette}}", VV_, 46), mx("=", WHITE, 46),
                   frac(row(nA, mx(r"\times", WHITE, 46), nB, buff=0.12), dA), buff=0.2)
-        AN2.move_to([0, -1.0, 0]).align_to(LIT2, LEFT)
+        AN2.move_to([0, -0.9, 0]).align_to(LIT2, LEFT)
         self.tag_an(AN2)
         self.p(Write(AN2[0]), Write(AN2[1]), Write(AN2[2][1]), Write(AN2[2][0][1]), rt=0.5)
         self.vol(D3[2], nA, rt=0.8)
@@ -852,17 +890,18 @@ class Correction(Scene):
         self.apparait(LB, rt=0.6)
         self.at(T["rvb"])
         X_G, X_J = -6.0, -1.0
-        RY = VGroup(rayon([X_G, 0.8, 0], [X_J, 0, 0], ROUGE), rayon([X_G, 0, 0], [X_J, 0, 0], VERT_L),
-                    rayon([X_G, -0.8, 0], [X_J, 0, 0], BLEU_L))
+        RY = VGroup(rayon([X_G, 0.6, 0], [X_J, 0.6, 0], ROUGE), rayon([X_G, 0, 0], [X_J, 0, 0], VERT_L),
+                    rayon([X_G, -0.6, 0], [X_J, -0.6, 0], BLEU_L))
         LRY = VGroup(tx("rouge", 26, ROUGE), tx("vert", 26, VERT_L), tx("bleu", 26, BLEU_L))
-        for l, y in zip(LRY, [0.8, 0, -0.8]):
-            l.next_to([X_G, y, 0], LEFT, buff=0.15).shift(RIGHT * 1.5 + UP * 0.3)
+        for l, y in zip(LRY, [0.6, 0, -0.6]):
+            l.next_to([X_J, y, 0], RIGHT, buff=0.25)
         self.p(LaggedStart(*[Create(r) for r in RY], lag_ratio=0.4), LaggedStart(*[FadeIn(l) for l in LRY],
                                                                                 lag_ratio=0.4), rt=2.0)
         self.at(T["superpose"])
-        BL = rayon([X_J, 0, 0], [4.5, 0, 0], WHITE, 10)
-        LBL = tx("blanc", 30, WHITE, bold=True).next_to(BL, UP, buff=0.2).shift(RIGHT * 1.2)
-        self.p(Create(BL), FadeIn(LBL), rt=1.2)
+        self.p(RY[0].animate.shift(DOWN * 0.6), RY[2].animate.shift(UP * 0.6), FadeOut(LRY), rt=1.0)
+        BL = rayon([X_G, 0, 0], [4.5, 0, 0], WHITE, 10)
+        LBL = tx("blanc", 30, WHITE, bold=True).next_to(BL, UP, buff=0.2).shift(RIGHT * 2.0)
+        self.p(ReplacementTransform(RY, BL), FadeIn(LBL), rt=1.0)
 
         # La solution absorbe le vert : rouge et bleu passent, l'œil voit du magenta
         self.at(T["traverse"] - 0.5)
@@ -871,13 +910,12 @@ class Correction(Scene):
         CU = cuve(SOL, 0.45, w=1.3, h=2.4).move_to([-0.6, -0.2, 0])
         XS = CU.get_left()[0]
         XE = CU.get_right()[0]
-        W_IN = rayon([-6.3, -0.2, 0], [-3.2, -0.2, 0], WHITE, 10)
-        LWI = tx("lumière blanche", 26, WHITE).next_to(W_IN, UP, buff=0.2)
-        self.p(FadeIn(CU), Create(W_IN), FadeIn(LWI), rt=1.2)
+        ENT = VGroup(rayon([-6.3, 0.3, 0], [XS, 0.3, 0], ROUGE, 6), rayon([-6.3, -0.2, 0], [XS, -0.2, 0], VERT_L, 6),
+                     rayon([-6.3, -0.7, 0], [XS, -0.7, 0], BLEU_L, 6))
+        LWI = lignes("lumière blanche", "(rouge + vert + bleu)", fs=24, c=WHITE, buff=0.05).next_to(ENT, UP, buff=0.25)
+        self.p(FadeIn(CU), LaggedStart(*[Create(r) for r in ENT], lag_ratio=0.15), FadeIn(LWI), rt=1.2)
         self.at(T["absorbe"])
-        ENT = VGroup(rayon([-3.2, -0.2, 0], [XS, 0.3, 0], ROUGE, 6), rayon([-3.2, -0.2, 0], [XS, -0.2, 0], VERT_L, 6),
-                     rayon([-3.2, -0.2, 0], [XS, -0.7, 0], BLEU_L, 6))
-        self.p(LaggedStart(*[Create(r) for r in ENT], lag_ratio=0.2), rt=1.0)
+        self.p(Indicate(ENT[1], color=VERT_L, scale_factor=1.05), rt=0.8)
         VERT_IN = rayon([XS, -0.2, 0], [XS + 0.6, -0.2, 0], VERT_L, 6)
         self.p(Create(VERT_IN), rt=0.6)
         self.at(T["arrete"])
@@ -889,9 +927,9 @@ class Correction(Scene):
         LABS = tx("vert absorbé", 26, WHITE).next_to(CU, DOWN, buff=0.3)
         self.apparait(LABS, rt=0.5)
         self.at(T["oeil"])
-        OE = oeil(1.0).move_to([5.6, -0.2, 0])
-        CONV = VGroup(rayon([XE + 2.0, 0.3, 0], [4.8, -0.2, 0], ROUGE, 6),
-                      rayon([XE + 2.0, -0.7, 0], [4.8, -0.2, 0], BLEU_L, 6))
+        OE = oeil(1.3).move_to([5.7, -0.2, 0])
+        CONV = VGroup(rayon([XE + 2.0, 0.3, 0], [OE.get_left()[0] + 0.05, 0.3, 0], ROUGE, 6),
+                      rayon([XE + 2.0, -0.7, 0], [OE.get_left()[0] + 0.05, -0.7, 0], BLEU_L, 6))
         self.p(FadeIn(OE), LaggedStart(*[Create(r) for r in CONV], lag_ratio=0.2), rt=1.2)
         self.at(T["magenta"])
         SOMME = row(Circle(radius=0.28, stroke_width=0, fill_color=ROUGE, fill_opacity=1), mx("+", WHITE, 48),
@@ -973,35 +1011,50 @@ class Correction(Scene):
         self.at(T["spectro"])
         TS = tx("Le spectrophotomètre", 40, WHITE, bold=True).move_to(UP * 2.85)
         self.apparait(TS, rt=0.6)
-        Y0 = 0.3
-        LAMPE = VGroup(Circle(radius=0.35, stroke_color=WHITE, stroke_width=3, fill_color="#FFF3B0", fill_opacity=0.9),
-                       tx("lampe", 22, SOFT)).arrange(DOWN, buff=0.2).move_to([-5.8, Y0 - 0.25, 0])
-        MONO = VGroup(Rectangle(width=1.3, height=1.0, stroke_color=WHITE, stroke_width=3), mx(r"\lambda", WHITE, 52))
-        MONO[1].move_to(MONO[0])
-        LMONO = tx("choix de λ", 22, SOFT).next_to(MONO[0], DOWN, buff=0.2)
-        VGroup(MONO, LMONO).move_to([-3.4, Y0 - 0.2, 0])
-        CU2 = cuve(SOL, 0.35, w=0.9, h=1.6).move_to([-0.3, Y0, 0])
-        LCU = tx("cuve", 22, SOFT).next_to(CU2, DOWN, buff=0.2)
-        DET = VGroup(Rectangle(width=1.0, height=1.0, stroke_color=WHITE, stroke_width=3),
-                     tx("détecteur", 22, SOFT)).arrange(DOWN, buff=0.2).move_to([2.6, Y0 - 0.25, 0])
-        ECRAN = RoundedRectangle(corner_radius=0.12, width=2.6, height=1.1, stroke_color=AA_, stroke_width=3)
-        ECRAN.move_to([5.2, Y0, 0])
-        self.p(LaggedStart(FadeIn(LAMPE), FadeIn(VGroup(MONO, LMONO)), FadeIn(VGroup(CU2, LCU)), FadeIn(DET),
-                           FadeIn(ECRAN), lag_ratio=0.25), rt=2.0)
+        APP = RoundedRectangle(corner_radius=0.25, width=11.8, height=3.5, stroke_color=GRIS2, stroke_width=2)
+        APP.move_to([0, 0.15, 0])
+        LAPP = tx("spectrophotomètre", 22, SOFT).next_to(APP.get_corner(UL), DR, buff=0.2)
+        YP = 0.75                                       # hauteur du trajet de la lumière
+        LAMPE = Circle(radius=0.32, stroke_color=WHITE, stroke_width=3, fill_color="#FFF3B0", fill_opacity=0.9)
+        LAMPE.move_to([-5.0, YP, 0])
+        LLA = tx("lampe", 22, SOFT).next_to(LAMPE, DOWN, buff=0.2)
+        CU2 = cuve(SOL, 0.35, w=0.9, h=1.5).move_to([0.5, YP - 0.15, 0])
+        LCU = tx("cuve", 22, SOFT).next_to(CU2, DOWN, buff=0.15)
+        DET = Rectangle(width=0.6, height=0.9, stroke_color=WHITE, stroke_width=3).move_to([2.9, YP, 0])
+        LDE = tx("détecteur", 22, SOFT).next_to(DET, DOWN, buff=0.2)
+        ECRAN = RoundedRectangle(corner_radius=0.12, width=2.1, height=1.0, stroke_color=AA_, stroke_width=2.5)
+        ECRAN.move_to([4.75, YP, 0])
+        self.p(Create(APP), FadeIn(LAPP), FadeIn(LAMPE), FadeIn(LLA), FadeIn(CU2), FadeIn(LCU), FadeIn(DET),
+               FadeIn(LDE), FadeIn(ECRAN), rt=1.5)
+        # Choix de la longueur d'onde : un curseur sur la bande des couleurs
         self.at(T["lambda"])
-        R1 = rayon(LAMPE[0].get_right(), MONO[0].get_left(), WHITE, 6)
-        R2 = rayon(MONO[0].get_right(), CU2.get_left(), VERT_L, 6)
-        self.p(Create(R1), rt=0.6)
-        self.p(Create(R2), Indicate(MONO[1], scale_factor=1.3, color=HL), rt=1.0)
+        XB0, XB1, YB = -3.5, -0.9, -0.75
+        BANDE = VGroup(*[Rectangle(width=(XB1 - XB0) / 60 + 0.005, height=0.32, stroke_width=0,
+                                   fill_color=wl_color(400 + 5 * k), fill_opacity=1).move_to(
+            [XB0 + (k + 0.5) * (XB1 - XB0) / 60, YB, 0]) for k in range(60)])
+        LAM = ValueTracker(620)
+
+        def x_de(l):
+            return XB0 + (l - 400) / 300 * (XB1 - XB0)
+        CURS = always_redraw(lambda: Polygon([x_de(LAM.get_value()), YB - 0.2, 0],
+                                             [x_de(LAM.get_value()) - 0.13, YB - 0.42, 0],
+                                             [x_de(LAM.get_value()) + 0.13, YB - 0.42, 0],
+                                             stroke_width=0, fill_color=WHITE, fill_opacity=1))
+        LBA = row(tx("choix de", 22, SOFT), mx(r"\lambda", WHITE, 40), buff=0.15).next_to(BANDE, LEFT, buff=0.3)
+        FAIS = always_redraw(lambda: Line(LAMPE.get_right(), [CU2.get_left()[0], YP, 0],
+                                          color=wl_color(LAM.get_value()), stroke_width=6))
+        self.p(FadeIn(BANDE), FadeIn(CURS), FadeIn(LBA), Create(FAIS), rt=0.8)
+        self.add(FAIS, CURS)
+        self.p(LAM.animate.set_value(530), rt=1.1)
         self.at(T["cuve"])
-        R3 = rayon(CU2.get_right(), DET[0].get_left(), VERT_L, 6).set_opacity(0.55)
+        R3 = rayon([CU2.get_right()[0], YP, 0], DET.get_left(), wl_color(530), 6).set_opacity(0.55)
         self.p(Create(R3), rt=1.0)
         self.at(T["mesure_a"])
         A_TR = ValueTracker(0.30)
-        A_VAL = always_redraw(lambda: row(mx("A", AA_, 52), mx("=", WHITE, 52),
-                                          DecimalNumber(A_TR.get_value(), num_decimal_places=2, font_size=52,
-                                                        color=WHITE), buff=0.2).move_to(ECRAN))
-        R4 = rayon(DET[0].get_right(), ECRAN.get_left(), GRIS2, 3)
+        A_VAL = always_redraw(lambda: row(mx("A", AA_, 48), mx("=", WHITE, 48),
+                                          DecimalNumber(A_TR.get_value(), num_decimal_places=2, font_size=48,
+                                                        color=WHITE), buff=0.15).move_to(ECRAN))
+        R4 = Line(DET.get_right(), ECRAN.get_left(), color=GRIS2, stroke_width=3)
         self.add(A_VAL)
         self.p(Create(R4), FadeIn(A_VAL), rt=0.8)
         self.at(T["plus"])
@@ -1014,7 +1067,7 @@ class Correction(Scene):
 
         # ---------- 4 · Loi de Beer-Lambert ----------
         self.at(T["bl"] - 1.1)
-        self.remove(A_VAL)
+        self.remove(A_VAL, FAIS, CURS)
         self.vider(rt=0.6)
         self.set_q("4 · Beer-Lambert")
         self.at(T["bl"])
@@ -1107,8 +1160,8 @@ class Correction(Scene):
         self.p(FadeOut(TUBES), FadeOut(LTU), FadeOut(UTU), Create(AXC), FadeIn(XL), FadeIn(YL), FadeIn(GRAD),
                FadeIn(GRADY), *[ReplacementTransform(a, p) for a, p in zip(LAS, PTS)], FadeOut(UAS), rt=1.8)
         self.at(T["droite"])
-        DR = Line(AXC.c2p(0, 0), AXC.c2p(6.8, 1.02), color=AA_, stroke_width=4)
-        self.p(Create(DR), rt=1.5)
+        DROITE = Line(AXC.c2p(0, 0), AXC.c2p(6.8, 1.02), color=AA_, stroke_width=4)
+        self.p(Create(DROITE), rt=1.5)
         self.p(Indicate(Dot(AXC.c2p(0, 0), radius=0.09, color=WHITE), color=HL, scale_factor=1.8), rt=0.8)
         self.at(T["akc2"])
         EQD = contour(MathTex("A", "=", "k", r"\times", "C", font_size=52))
@@ -1143,7 +1196,7 @@ class Correction(Scene):
 
         # Calcul : C = A / k (le graphe reste à gauche, estompé)
         self.at(T["calcul"])
-        GRAPHE = VGroup(AXC, XL, YL, GRAD, GRADY, PTS, DR, EQD, L45, H45, V45, DOTX, L3)
+        GRAPHE = VGroup(AXC, XL, YL, GRAD, GRADY, PTS, DROITE, EQD, L45, H45, V45, DOTX, L3)
         self.p(FadeOut(TUX), FadeOut(LTX), FadeOut(TD), GRAPHE.animate.scale(0.8).move_to([-3.4, -0.3, 0]).set_opacity(0.35),
                AX45.animate.scale(0.85).move_to([0, 2.55, 0]).align_to([0.6, 0, 0], LEFT), rt=1.0)
         self.at(T["k150"])
