@@ -227,6 +227,68 @@ def pipette(op=0.5, h=1.8):
     return VGroup(liq, tube, pointe)
 
 
+# ---------- Verrerie dessinée d'après son profil réel (à préférer aux formes géométriques) ----------
+def _profil(rf, y0, y1, n=60, dr=0.0):
+    """Contour fermé d'un objet de révolution vu de face : rf(y) = demi-largeur, de y0 à y1."""
+    ys = [y0 + (y1 - y0) * k / n for k in range(n + 1)]
+    droite = [[max(rf(y) - dr, 0.005), y, 0] for y in ys]
+    gauche = [[-max(rf(y) - dr, 0.005), y, 0] for y in reversed(ys)]
+    return droite + gauche
+
+
+def fiole_jaugee(c=EAU, op=0.35, r=0.85, niveau_col=1.0):
+    """Fiole jaugée dessinée d'après son profil réel : fond plat, panse ronde, long col.
+    [0] liquide de la panse, [1] liquide du col (jusqu'au trait), [2] VGroup(verre, repère du col), [3] trait de jauge."""
+    R = r
+    yc, rn = 0.75 * R, 0.16 * R
+    ys = yc + 1.25 * R                              # fin de l'épaule (raccord panse / col)
+    yj = ys
+    H = yj + 2.1 * R                               # haut du col
+    yt = yj + 1.35 * R                             # trait de jauge
+
+    def rf(y):
+        if y <= yc:                                # bas de la panse : sphère tronquée (fond plat)
+            return math.sqrt(max(R * R - (y - yc) ** 2, 0))
+        if y <= ys:                                # épaule en poire jusqu'au col
+            u = (y - yc) / (ys - yc)
+            return rn + (R - rn) * ((1 + math.cos(PI * u)) / 2) ** 0.9
+        r_ = rn
+        if y > H - 0.12:
+            r_ += (y - (H - 0.12)) * 0.25          # léger évasement du col
+        return r_
+    verre = Polygon(*_profil(rf, 0, H, 90), stroke_color=WHITE, stroke_width=2.5, fill_opacity=0)
+    liq_b = Polygon(*_profil(rf, 0.04, yj - 0.05, 60, 0.05), stroke_width=0, fill_color=c, fill_opacity=op)
+    liq_c = Polygon(*_profil(rf, yj - 0.05, yj - 0.05 + (yt - yj) * niveau_col, 10, 0.04), stroke_width=0,
+                    fill_color=c, fill_opacity=op)
+    col = Rectangle(width=2 * rn, height=H - yj, stroke_width=0, fill_opacity=0).move_to([0, (yj + H) / 2, 0])
+    trait = Line([-rn - 0.12, yt, 0], [rn + 0.12, yt, 0], color=WHITE, stroke_width=2.5)
+    g = VGroup(liq_b, liq_c, VGroup(verre, col), trait)
+    g.shift(DOWN * H / 2)
+    return g
+
+
+def pipette_jaugee(c=EAU, op=0.6, h=2.6):
+    """Pipette jaugée d'après son profil réel : pointe effilée, tube fin, renflement allongé, trait de jauge.
+    [0] liquide (jusqu'au trait), [1] verre, [2] trait."""
+    rt, rb = 0.05, 0.19
+    yb0, yb1 = 0.30 * h, 0.62 * h                  # renflement
+
+    def rf(y):
+        if y < 0.12 * h:
+            return 0.018 + (rt - 0.018) * y / (0.12 * h)
+        if yb0 <= y <= yb1:
+            u = (y - yb0) / (yb1 - yb0)
+            return rt + (rb - rt) * math.sin(PI * u) ** 0.6
+        return rt
+    ytr = 0.80 * h
+    verre = Polygon(*_profil(rf, 0, h, 120), stroke_color=WHITE, stroke_width=2, fill_opacity=0)
+    liq = Polygon(*_profil(rf, 0.02, ytr, 100, 0.025), stroke_width=0, fill_color=c, fill_opacity=op)
+    trait = Line([-rt - 0.1, ytr, 0], [rt + 0.1, ytr, 0], color=WHITE, stroke_width=2)
+    g = VGroup(liq, verre, trait)
+    g.shift(DOWN * h / 2)
+    return g
+
+
 # =====================================================================
 #  Gestes inspirés de 3Blue1Brown (voir style-3b1b.md)
 # =====================================================================
@@ -671,7 +733,7 @@ class Correction(Scene):
         self.p(FadeOut(TIT), FadeIn(self.hdr_ex), rt=0.6)
         self.at(T["objectif"])
         OBJ = VGroup(tx("Objectif", 30, SOFT),
-                     row(tx("trouver la concentration", 42, WHITE, bold=True), mx("C", CC_, 64), buff=0.3),
+                     row(tx("Trouver la concentration", 42, WHITE, bold=True), mx("C", CC_, 64), buff=0.3),
                      tx("d'une espèce colorée", 42, WHITE, bold=True),
                      tx("grâce à la lumière qu'elle absorbe", 36, WHITE)).arrange(DOWN, buff=0.3).move_to(UP * 0.4)
         self.p(LaggedStart(*[FadeIn(l, shift=UP * 0.15) for l in OBJ], lag_ratio=0.35), rt=2.5)
@@ -784,25 +846,34 @@ class Correction(Scene):
         self.apparait(self.titre_, rt=0.6)
         BM = becher(niveau=1.6, c=CC_, op=0.45, w=1.8, h=2.0).move_to([-5.2, -1.0, 0])
         LBM = tx("solution mère", 24, SOFT).next_to(BM, DOWN, buff=0.2)
+        PART_M = particules(16, 1.5, 1.3, WHITE, 0.065, graine=5).move_to(BM[0])   # soluté (vision microscopique)
         PIP = pipette_j(CC_, 0.0, h=2.4).move_to([-5.2, 0.4, 0])
         FIO = fiole_j(CC_, 0.0, r=0.8).move_to([3.2, -1.0, 0])
         LFI = tx("fiole jaugée", 24, SOFT).next_to(FIO, DOWN, buff=0.2)
-        self.p(FadeIn(BM), FadeIn(LBM), FadeIn(PIP), FadeIn(FIO), FadeIn(LFI), rt=1.0)
+        self.p(FadeIn(BM), FadeIn(PART_M), FadeIn(LBM), FadeIn(PIP), FadeIn(FIO), FadeIn(LFI), rt=1.0)
+        # Prélèvement : la pipette aspire une partie du soluté
         self.at(T["prelev"])
         LPI = tx("pipette jaugée", 24, SOFT).next_to(PIP, RIGHT, buff=0.3)
-        self.p(PIP[0].animate.set_fill(CC_, opacity=0.75), FadeIn(LPI), rt=1.2)
-        PART_P = particules(6, 0.25, 0.5, WHITE, 0.045, graine=7).move_to(PIP[0])
-        self.p(FadeIn(PART_P), rt=0.5)
+        PART_P = VGroup(*PART_M[:5])
+        DANS_P = particules(5, 0.2, 0.45, WHITE, 0.05, graine=7).move_to(PIP[0])
+        self.p(PIP[0].animate.set_fill(CC_, opacity=0.75), FadeIn(LPI),
+               *[d.animate.move_to(c).scale(0.75) for d, c in zip(PART_P, DANS_P)], rt=1.6)
+        # La pipette (et son soluté) passe au-dessus de la fiole
         self.at(T["verse"])
-        PIP_G = VGroup(PIP, PART_P)
-        self.p(FadeOut(LPI), PIP_G.animate.next_to(FIO[2][1], UP, buff=0.05), rt=1.0)
-        PART_F = particules(6, 1.2, 1.0, WHITE, 0.07, graine=8).move_to(FIO[0])
-        self.p(PIP[0].animate.set_fill(CC_, opacity=0.0), ReplacementTransform(PART_P, PART_F),
-               FIO[0].animate.set_fill(CC_, opacity=0.6), rt=1.0)
+        cible = PIP.copy().next_to(FIO[2][1], UP, buff=0.05)
+        delta = cible.get_center() - PIP.get_center()
+        self.p(FadeOut(LPI), PIP.animate.shift(delta), PART_P.animate.shift(delta), rt=1.0)
+        # Le soluté passe dans la fiole : les mêmes particules, rien ne disparaît
+        DANS_F = particules(5, 1.1, 0.75, WHITE, 0.065, graine=8).move_to(FIO[0]).shift(DOWN * 0.15)
+        self.p(PIP[0].animate.set_fill(CC_, opacity=0.0), FIO[0].animate.set_fill(CC_, opacity=0.6),
+               *[d.animate.move_to(c).scale(1 / 0.75) for d, c in zip(PART_P, DANS_F)], rt=1.0)
+        # On complète avec de l'eau : la solution s'éclaircit, les particules s'écartent
         self.at(T["complete"])
         PISSETTE = tx("+ eau distillée", 26, EAU_N).next_to(FIO[2][1], RIGHT, buff=0.3)
-        self.p(FadeOut(PIP_G), FadeIn(PISSETTE), rt=0.6)
-        self.p(FIO[0].animate.set_fill(CC_, opacity=0.2), FIO[1].animate.set_fill(CC_, opacity=0.2), rt=1.5)
+        self.p(FadeOut(PIP), FadeIn(PISSETTE), rt=0.6)
+        ECART_F = particules(5, 1.3, 1.0, WHITE, 0.065, graine=9).move_to(FIO[0])
+        self.p(FIO[0].animate.set_fill(CC_, opacity=0.2), FIO[1].animate.set_fill(CC_, opacity=0.2),
+               *[d.animate.move_to(c) for d, c in zip(PART_P, ECART_F)], rt=1.5)
         self.p(Indicate(FIO[3], color=HL, scale_factor=1.3), rt=0.8)
         self.at(T["idee"])
         IDEE = VGroup(tx("On ajoute de l'eau,", 30, WHITE), tx("pas de soluté", 30, WHITE, bold=True)).arrange(
@@ -812,7 +883,9 @@ class Correction(Scene):
         self.at(T["n_cons"])
         NC = mx(r"n_{\text{pipette}} = n_{\text{fiole}}", WHITE, 50).move_to([-1.3, 0.1, 0])
         self.p(FadeIn(NC), rt=0.6)
-        self.p(Indicate(PART_F, color=HL, scale_factor=1.15), rt=0.8)
+        # On compte : toujours les mêmes particules de soluté
+        self.p(LaggedStart(*[d.animate(rate_func=there_and_back).scale(1.8) for d in PART_P], lag_ratio=0.3),
+               rt=1.5)
         self.at(T["rel_dil"])
         RELD = row(mx(r"C_{\text{pipette}}", CC_, 40), mx(r"\times", WHITE, 40), mx(r"V_{\text{pipette}}", VV_, 40),
                    mx("=", WHITE, 40), mx(r"C_{\text{fiole}}", CC_, 40), mx(r"\times", WHITE, 40),
@@ -886,7 +959,7 @@ class Correction(Scene):
         self.apparait(QP)
         self.at(T["blanche"])
         self.p(FadeOut(QP), rt=0.5)
-        LB = tx("lumière blanche = toutes les couleurs", 32, WHITE).move_to(UP * 1.8)
+        LB = tx("Lumière blanche = toutes les couleurs", 32, WHITE).move_to(UP * 1.8)
         self.apparait(LB, rt=0.6)
         self.at(T["rvb"])
         X_G, X_J = -6.0, -1.0
@@ -912,7 +985,7 @@ class Correction(Scene):
         XE = CU.get_right()[0]
         ENT = VGroup(rayon([-6.3, 0.3, 0], [XS, 0.3, 0], ROUGE, 6), rayon([-6.3, -0.2, 0], [XS, -0.2, 0], VERT_L, 6),
                      rayon([-6.3, -0.7, 0], [XS, -0.7, 0], BLEU_L, 6))
-        LWI = lignes("lumière blanche", "(rouge + vert + bleu)", fs=24, c=WHITE, buff=0.05).next_to(ENT, UP, buff=0.25)
+        LWI = lignes("Lumière blanche", "(rouge + vert + bleu)", fs=24, c=WHITE, buff=0.05).next_to(ENT, UP, buff=0.25)
         self.p(FadeIn(CU), LaggedStart(*[Create(r) for r in ENT], lag_ratio=0.15), FadeIn(LWI), rt=1.2)
         self.at(T["absorbe"])
         self.p(Indicate(ENT[1], color=VERT_L, scale_factor=1.05), rt=0.8)
@@ -924,7 +997,7 @@ class Correction(Scene):
                                                                               BLEU_L, 6))
         self.p(VERT_IN.animate.set_opacity(0.15), Create(CROIX), rt=0.6)
         self.p(LaggedStart(*[Create(r) for r in SORT], lag_ratio=0.2), rt=1.0)
-        LABS = tx("vert absorbé", 26, WHITE).next_to(CU, DOWN, buff=0.3)
+        LABS = tx("Vert absorbé", 26, WHITE).next_to(CU, DOWN, buff=0.3)
         self.apparait(LABS, rt=0.5)
         self.at(T["oeil"])
         OE = oeil(1.3).move_to([5.7, -0.2, 0])
@@ -971,7 +1044,7 @@ class Correction(Scene):
         COMP.move_to([3.6, 1.2, 0])
         self.apparait(COMP, rt=0.8)
         self.at(T["blanc"])
-        BLC = lignes("ensemble, elles", "redonnent du blanc", fs=26, c=SOFT, buff=0.06).next_to(COMP, DOWN, buff=0.3)
+        BLC = lignes("Ensemble, elles", "redonnent du blanc", fs=26, c=SOFT, buff=0.06).next_to(COMP, DOWN, buff=0.3)
         BLC.align_to(COMP, LEFT)
         self.apparait(BLC, rt=0.6)
 
@@ -998,7 +1071,7 @@ class Correction(Scene):
         REGG = VGroup(REG_B, REG).move_to([3.5, -1.6, 0])
         self.p(FadeIn(REGG), D_RC.animate.set_opacity(0.3), D_VM.animate.set_opacity(1), rt=1.0)
         self.at(T["trouver"])
-        EX = row(tx("diffuse", 24, SOFT), tx("magenta", 24, MAGENTA_L, bold=True), mx(r"\rightarrow", WHITE, 36),
+        EX = row(tx("Diffuse", 24, SOFT), tx("magenta", 24, MAGENTA_L, bold=True), mx(r"\rightarrow", WHITE, 36),
                  tx("absorbe", 24, SOFT), tx("vert", 24, VERT_L, bold=True), buff=0.15)
         EX.next_to(REGG, DOWN, buff=0.3)
         self.p(FadeIn(EX), rt=0.6)
@@ -1074,7 +1147,7 @@ class Correction(Scene):
         TBL = tx("La loi de Beer-Lambert", 42, WHITE, bold=True).move_to(UP * 2.85)
         self.apparait(TBL, rt=0.6)
         self.at(T["dilue"])
-        PROP = row(tx("solutions diluées :", 30, SOFT), mx("A", AA_, 48), tx("proportionnelle à", 30, WHITE),
+        PROP = row(tx("Solutions diluées :", 30, SOFT), mx("A", AA_, 48), tx("proportionnelle à", 30, WHITE),
                    mx("C", CC_, 48), buff=0.25).move_to(UP * 1.9)
         self.apparait(PROP)
         self.at(T["formule"])
@@ -1086,7 +1159,7 @@ class Correction(Scene):
         self.at(T["eps"])
         F_E = Arrow(start=BLF[2].get_bottom() + DOWN * 1.1, end=BLF[2].get_bottom() + DOWN * 0.1, color=GRIS2,
                     buff=0, stroke_width=3, max_tip_length_to_length_ratio=0.2)
-        L_E = lignes("coefficient d'extinction molaire", "dépend de l'espèce et de λ", fs=24, c=WHITE, buff=0.06)
+        L_E = lignes("Coefficient d'extinction molaire", "dépend de l'espèce et de λ", fs=24, c=WHITE, buff=0.06)
         L_E.next_to(F_E, DOWN, buff=0.12)
         L_E.set_x(BLF[2].get_center()[0])
         self.designer(BLF[2], echelle=1.2, rt=0.8)
@@ -1094,14 +1167,14 @@ class Correction(Scene):
         self.at(T["l"])
         F_L = Arrow(start=BLF[4].get_bottom() + DOWN * 1.1, end=BLF[4].get_bottom() + DOWN * 0.1, color=GRIS2,
                     buff=0, stroke_width=3, max_tip_length_to_length_ratio=0.2)
-        L_L = lignes("largeur de la cuve", "(en général 1 cm)", fs=24, c=WHITE, buff=0.06).next_to(F_L, DOWN, buff=0.12)
+        L_L = lignes("Largeur de la cuve", "(en général 1 cm)", fs=24, c=WHITE, buff=0.06).next_to(F_L, DOWN, buff=0.12)
         L_L.set_x(BLF[4].get_center()[0])
         self.designer(BLF[4], echelle=1.3, rt=0.8)
         self.p(GrowArrow(F_L), FadeIn(L_L), FadeOut(F_E), FadeOut(L_E), rt=0.8)
         self.at(T["c"])
         F_C = Arrow(start=BLF[6].get_bottom() + DOWN * 1.1, end=BLF[6].get_bottom() + DOWN * 0.1, color=GRIS2,
                     buff=0, stroke_width=3, max_tip_length_to_length_ratio=0.2)
-        L_C = lignes("concentration", "en mol/L", fs=24, c=WHITE, buff=0.06).next_to(F_C, DOWN, buff=0.12)
+        L_C = lignes("Concentration", "en mol/L", fs=24, c=WHITE, buff=0.06).next_to(F_C, DOWN, buff=0.12)
         L_C.set_x(BLF[6].get_center()[0])
         self.designer(BLF[6], echelle=1.2, rt=0.8)
         self.p(GrowArrow(F_C), FadeIn(L_C), FadeOut(F_L), FadeOut(L_L), rt=0.8)
@@ -1123,7 +1196,7 @@ class Correction(Scene):
         UNS = VGroup(UN1, UN2).arrange(DOWN, aligned_edge=LEFT, buff=0.3).move_to([0, -1.7, 0])
         self.p(FadeIn(UN1), FadeIn(UN2), rt=0.8)
         self.at(T["k_unite"])
-        KU = row(tx("par exemple :", 26, SOFT), mx("k", WHITE, 48), tx("en", 26, SOFT),
+        KU = row(tx("Par exemple :", 26, SOFT), mx("k", WHITE, 48), tx("en", 26, SOFT),
                  mx(r"\mathrm{L\cdot mol^{-1}}", WHITE, 48), buff=0.2).next_to(UNS, DOWN, buff=0.35)
         self.apparait(KU, rt=0.6)
 
@@ -1229,7 +1302,7 @@ class Correction(Scene):
         self.p(GRAPHE.animate.set_opacity(1), rt=0.6)
         Y1, Y2 = AXC.c2p(0, 0.15), AXC.c2p(0, 0.90)
         BG = Line(Y1, Y2, color=HL, stroke_width=10)
-        LG = lignes("gamme", "d'étalonnage", fs=22, c=HL, buff=0.04).next_to(AXC.c2p(0, 0.8), RIGHT, buff=0.3)
+        LG = lignes("Gamme", "d'étalonnage", fs=22, c=HL, buff=0.04).next_to(AXC.c2p(0, 0.8), RIGHT, buff=0.3)
         self.p(Create(BG), FadeIn(LG), rt=1.0)
         self.p(Indicate(DOTX, color=HL, scale_factor=1.8), rt=0.8)
 
@@ -1256,7 +1329,7 @@ class Correction(Scene):
         MINI = VGroup(*[AnnularSector(inner_radius=0.18, outer_radius=0.42, angle=TAU / 6 - 0.05,
                                       start_angle=PI / 2 - i * TAU / 6 - TAU / 12 + 0.025, fill_color=c, fill_opacity=1,
                                       stroke_width=0) for i, (c, _) in enumerate(COUL)])
-        RCO = row(MINI, tx("une solution absorbe la couleur complémentaire de celle qu'elle diffuse", 26, WHITE),
+        RCO = row(MINI, tx("Une solution absorbe la couleur complémentaire de celle qu'elle diffuse", 26, WHITE),
                   buff=0.35).move_to(DOWN * 0.85)
         ajuster(RCO, 12.6)
         self.p(FadeIn(RCO), RD.animate.set_opacity(0.35), rt=0.8)
@@ -1268,7 +1341,7 @@ class Correction(Scene):
         self.p(FadeIn(RB), RCO.animate.set_opacity(0.35), rt=0.8)
         self.eclair(RB[1], rt=1.0)
         self.at(T["r_etal"])
-        RE = tx("courbe d'étalonnage → concentration inconnue", 26, SOFT).move_to(DOWN * 2.9)
+        RE = tx("Courbe d'étalonnage → concentration inconnue", 26, SOFT).move_to(DOWN * 2.9)
         self.p(FadeIn(RE), VGroup(L1, RD, RCO).animate.set_opacity(1), rt=0.8)
         # Fin : marge de 10 s après la fin du SRT, à couper au montage
         self.at(T["fin_audio"])
