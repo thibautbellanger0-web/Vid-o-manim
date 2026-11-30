@@ -289,6 +289,42 @@ def pipette_jaugee(c=EAU, op=0.6, h=2.6):
     return g
 
 
+def _nb(v):
+    """Nombre au format français pour une graduation (virgule décimale)."""
+    s = ("%g" % v).replace("-", "{-}").replace(".", "{,}")
+    return s
+
+
+def repere(xr, yr, xl, yl, centre, xlab=r"t\ (\mathrm{ms})", ylab=r"u\ (\mathrm{V})", xnums=None, ynums=None,
+           xticks=None, yticks=None, fs=24, c="#6B7280"):
+    """Repère ORIENTÉ (flèches) et GRADUÉ, axes en bas et à gauche (comme un écran d'oscilloscope).
+    Retourne VGroup(ax, decor) : tracer avec ax.plot / ax.c2p ; afficher le tout (ou decor seul).
+    xticks / yticks : positions des graduations ; xnums / ynums : celles qui portent un nombre."""
+    ax = Axes(x_range=xr, y_range=yr, x_length=xl, y_length=yl, tips=False,
+              axis_config={"stroke_opacity": 0, "include_ticks": False})
+    ax.move_to(centre)
+    x0, x1, y0, y1 = xr[0], xr[1], yr[0], yr[1]
+    O = ax.c2p(x0, y0)
+    kw = dict(buff=0, color=c, stroke_width=2.5, tip_length=0.16, max_tip_length_to_length_ratio=0.5,
+              max_stroke_width_to_length_ratio=50)
+    fx = Arrow(O, ax.c2p(x1, y0) + RIGHT * 0.35, **kw)
+    fy = Arrow(O, ax.c2p(x0, y1) + UP * 0.3, **kw)
+    decor = VGroup(fx, fy)
+    for x in (xticks or []):
+        decor.add(Line(ax.c2p(x, y0) + DOWN * 0.06, ax.c2p(x, y0) + UP * 0.06, color=c, stroke_width=2))
+    for y in (yticks or []):
+        decor.add(Line(ax.c2p(x0, y) + LEFT * 0.06, ax.c2p(x0, y) + RIGHT * 0.06, color=c, stroke_width=2))
+    for x in (xnums or []):
+        decor.add(MathTex(_nb(x), color=SOFT, font_size=fs).next_to(ax.c2p(x, y0), DOWN, buff=0.14))
+    for y in (ynums or []):
+        decor.add(MathTex(_nb(y), color=SOFT, font_size=fs).next_to(ax.c2p(x0, y), LEFT, buff=0.14))
+    if xlab:
+        decor.add(MathTex(xlab, color=SOFT, font_size=fs + 2).next_to(fx.get_end(), RIGHT, buff=0.1))
+    if ylab:
+        decor.add(MathTex(ylab, color=SOFT, font_size=fs + 2).next_to(fy.get_end(), RIGHT, buff=0.12))
+    return VGroup(ax, decor)
+
+
 # =====================================================================
 #  Gestes inspirés de 3Blue1Brown (voir style-3b1b.md)
 # =====================================================================
@@ -583,9 +619,11 @@ class Correction(Scene):
         self.p(Circumscribe(m, color=c, buff=0.1), rt=rt)
 
     def souligner(self, m, c=ABSO, rt=0.6):
-        """Souligne le mot ou la formule clé (le trait reste ; l'effacer avec le reste de la page)."""
+        """Souligne le mot ou la formule clé. Le trait est rattaché à m : il disparaît (ou bouge) avec lui."""
         u = Underline(m, color=c, buff=0.06, stroke_width=3)
         self.p(Create(u), rt=rt)
+        self.remove(u)
+        m.add(u)
         return u
 
     def estomper(self, *mobs, op=0.3, rt=0.6, extra=()):
@@ -845,19 +883,26 @@ class Correction(Scene):
         self.designer(V340[0][2], rt=0.9)
         # Plus vite dans l'eau et dans les solides
         self.at(T["eau"])
-        X0B = -2.4
-        def barre_v(y, L, nom):
+        X0B, ECH_V = -3.0, 6.3 / 6000          # longueur des barres proportionnelle à la célérité
+
+        def barre_v(y, v, vtex, nom):
+            L = v * ECH_V
             r = Rectangle(width=L, height=0.5, stroke_width=0, fill_color=VC_, fill_opacity=0.85)
             r.move_to([X0B + L / 2, y, 0])
             n = tx(nom, 30, WHITE).next_to([X0B, y, 0], LEFT, buff=0.3)
-            return VGroup(r, n)
-        BA = barre_v(0.0, 0.5, "air")
-        BE = barre_v(-0.9, 2.2, "eau")
-        BS = barre_v(-1.8, 8.0, "solides")
+            vv = row(mx(r"\approx", WHITE, 40), val(vtex, r"\mathrm{m\cdot s^{-1}}", WHITE, 40), buff=0.12)
+            vv.next_to(r, RIGHT, buff=0.25)
+            return VGroup(r, n, vv)
+        BA = barre_v(0.0, 340, "340", "air")
+        BE = barre_v(-0.9, 1500, r"1\,500", "eau")
+        BS = barre_v(-1.8, 5900, r"5\,900", "solides (acier)")
         self.p(V340.animate.scale(0.6).move_to([-3.8, 1.8, 0]), FadeIn(BA[1]), GrowFromEdge(BA[0], LEFT),
-               FadeIn(BE[1]), GrowFromEdge(BE[0], LEFT), rt=1.2)
+               FadeIn(BE[1]), GrowFromEdge(BE[0], LEFT), FadeIn(BA[2], shift=RIGHT * 0.15),
+               FadeIn(BE[2], shift=RIGHT * 0.15), rt=1.2)
         self.at(T["solides"])
         self.p(FadeIn(BS[1]), GrowFromEdge(BS[0], LEFT), rt=1.2)
+        self.p(FadeIn(BS[2], shift=RIGHT * 0.15), rt=0.5)
+        self.designer(BS[2][1][0], VC_, rt=0.8)
         self.at(T["depend"])
         DEP = tx("La célérité dépend du milieu et de la température", 28, WHITE).move_to(DOWN * 2.85)
         self.apparait(DEP, rt=0.6)
@@ -941,19 +986,26 @@ class Correction(Scene):
         self.set_q("4 · Période et fréquence")
         self.at(T["voir"])
         TS = self.titre_ecran("Comment « voir » un son ?")
+        # Signal du microphone (période 2,5 ms), affiché dans un repère orienté et gradué
+        P = 2.5
+
+        def sig(t):
+            return motif(TAU * t / P)
         self.at(T["micro"])
         MIC = micro(1.0).move_to([-5.6, 0.3, 0])
-        ECR = RoundedRectangle(corner_radius=0.15, width=8.4, height=3.6, stroke_color=GRIS2, stroke_width=2)
-        ECR.move_to([1.6, 0.2, 0])
+        ECR = RoundedRectangle(corner_radius=0.15, width=9.0, height=3.6, stroke_color=GRIS2, stroke_width=2)
+        ECR.move_to([1.9, 0.2, 0])
         FIL = Line(MIC.get_bottom(), [ECR.get_left()[0], -0.6, 0], color=GRIS2, stroke_width=2)
         LMI = tx("microphone", 22, SOFT).next_to(MIC, UP, buff=0.2)
         self.p(FadeIn(MIC), FadeIn(LMI), Create(FIL), Create(ECR), rt=1.2)
         self.at(T["ecran"])
-        AXS = axes2([0, 4 * TAU + 0.3, 1], [-1.2, 1.2, 1], 7.6, 2.8, ECR.get_center(), tips=False)
-        SIG = AXS.plot(motif, x_range=[0, 4 * TAU, 0.02], color=WHITE, stroke_width=3)
-        self.p(Create(SIG), rt=1.5)
+        RS_ = repere([0, 10.5, 1], [-1.2, 1.2, 0.5], 6.4, 2.2, [1.6, 0.3, 0], xticks=range(0, 11),
+                     xnums=[0, 2, 4, 6, 8, 10], yticks=[-1, 0, 1], ynums=[-1, 0, 1], fs=22)
+        AXS = RS_[0]
+        SIG = AXS.plot(sig, x_range=[0, 10, 0.01], color=WHITE, stroke_width=3)
+        self.p(FadeIn(RS_[1]), Create(SIG), rt=1.5)
         self.at(T["motif"])
-        MOTIFS = VGroup(*[AXS.plot(motif, x_range=[k * TAU, (k + 1) * TAU, 0.02], color=HL, stroke_width=5)
+        MOTIFS = VGroup(*[AXS.plot(sig, x_range=[k * P, (k + 1) * P, 0.01], color=HL, stroke_width=5)
                           for k in range(4)])
         self.p(LaggedStart(*[ShowPassingFlash(m.copy(), time_width=0.6) for m in MOTIFS], lag_ratio=0.5), rt=2.5)
         self.at(T["periodique"])
@@ -961,8 +1013,8 @@ class Correction(Scene):
         self.apparait(LPE, rt=0.6)
         # Période T
         self.at(T["periode_T"])
-        BT = BraceBetweenPoints(AXS.c2p(TAU, 1.0), AXS.c2p(2 * TAU, 1.0), UP, color=TC_)
-        LT = mx("T", TC_, 52).next_to(BT, UP, buff=0.08)
+        BT = BraceBetweenPoints(AXS.c2p(P, 0.95), AXS.c2p(2 * P, 0.95), UP, color=TC_)
+        LT = mx("T", TC_, 48).next_to(BT, UP, buff=0.06)
         self.p(FadeOut(LPE), Create(MOTIFS[1]), GrowFromCenter(BT), FadeIn(LT), rt=1.0)
         DT = tx("Période T : durée du plus petit motif qui se répète", 28, WHITE).move_to(DOWN * 2.3)
         self.apparait(DT, rt=0.6)
@@ -987,46 +1039,47 @@ class Correction(Scene):
         self.vider(rt=0.6, garder=(H,))
         self.at(T["reperer"])
         TR = self.titre_ecran("Comment repérer une période ?")
-        AXM = axes2([0, 2.6 * TAU, 1], [-1.2, 1.2, 1], 12.0, 3.6, [0, 0.2, 0], tips=False)
-        LTM = tx("temps", 22, SOFT).next_to(AXM.c2p(2.6 * TAU, 0), DOWN, buff=0.15)
-        SM = AXM.plot(motif, x_range=[0, 2.6 * TAU, 0.02], color=WHITE, stroke_width=4)
-        self.p(Create(AXM), FadeIn(LTM), Create(SM), rt=1.5)
+        RM_ = repere([0, 6.5, 0.5], [-1.2, 1.2, 0.5], 10.4, 3.0, [-0.3, 0.2, 0], xticks=[k * 0.5 for k in range(14)],
+                     xnums=range(0, 7), yticks=[-1, 0, 1], ynums=[-1, 0, 1])
+        AXM = RM_[0]
+        SM = AXM.plot(sig, x_range=[0, 6.5, 0.01], color=WHITE, stroke_width=4)
+        self.p(FadeIn(RM_[1]), Create(SM), rt=1.5)
         self.at(T["point"])
-        TH0 = 0.633                                  # le sommet le plus haut du motif
-        P0 = Dot(AXM.c2p(TH0, motif(TH0)), radius=0.11, color=HL)
+        TS0 = 0.633 * P / TAU                        # le sommet le plus haut du motif
+        P0 = Dot(AXM.c2p(TS0, sig(TS0)), radius=0.11, color=HL)
         self.at(T["sommet"])
         self.p(FadeIn(P0, scale=0.3), rt=0.5)
         self.p(Indicate(P0, color=HL, scale_factor=1.8), rt=0.7)
         self.at(T["suit"])
-        CHEMIN = AXM.plot(motif, x_range=[TH0, TH0 + TAU, 0.02], color=HL, stroke_width=6)
-        MOB = Dot(AXM.c2p(TH0, motif(TH0)), radius=0.11, color=HL)
-        HAUT = DashedLine(AXM.c2p(0, motif(TH0)), AXM.c2p(2.6 * TAU, motif(TH0)), color=GRIS2, stroke_width=2)
+        CHEMIN = AXM.plot(sig, x_range=[TS0, TS0 + P, 0.01], color=HL, stroke_width=6)
+        MOB = Dot(AXM.c2p(TS0, sig(TS0)), radius=0.11, color=HL)
+        HAUT = DashedLine(AXM.c2p(0, sig(TS0)), AXM.c2p(6.5, sig(TS0)), color=GRIS2, stroke_width=2)
         self.p(Create(HAUT), rt=0.5)
         self.p(Create(CHEMIN), MoveAlongPath(MOB, CHEMIN), rate_func=linear, rt=3.5)
         self.at(T["un_motif"])
-        BT2 = BraceBetweenPoints(AXM.c2p(TH0, 1.0), AXM.c2p(TH0 + TAU, 1.0), UP, color=TC_)
+        BT2 = BraceBetweenPoints(AXM.c2p(TS0, 1.0), AXM.c2p(TS0 + P, 1.0), UP, color=TC_)
         LT2 = mx("T", TC_, 56).next_to(BT2, UP, buff=0.08)
-        UM = tx("Un motif complet", 28, WHITE, bold=True).move_to(DOWN * 2.2)
+        UM = tx("Un motif complet", 28, WHITE, bold=True).move_to(DOWN * 2.4)
         self.p(GrowFromCenter(BT2), FadeIn(LT2), FadeIn(UM), Indicate(MOB, color=HL, scale_factor=1.8), rt=1.0)
         # Attention : même hauteur, mais pas même sens
         self.at(T["attention"])
         self.p(FadeOut(VGroup(CHEMIN, MOB, P0, HAUT, BT2, LT2, UM)), rt=0.5)
-        TH_M, TH_D = 6.09 - TAU, 3.46              # passages par 0 : en montant, puis en descendant
-        NIV = DashedLine(AXM.c2p(0, 0), AXM.c2p(2.6 * TAU, 0), color=GRIS2, stroke_width=2)
-        PA = Dot(AXM.c2p(TH_M + TAU, 0), radius=0.11, color=HL)
+        TM, TD = 6.09 * P / TAU, 3.46 * P / TAU     # passages par 0 : en montant, puis en descendant
+        NIV = DashedLine(AXM.c2p(0, 0), AXM.c2p(6.5, 0), color=GRIS2, stroke_width=2)
+        PA = Dot(AXM.c2p(TM, 0), radius=0.11, color=HL)
         LPA = tx("monte", 22, WHITE).next_to(PA, UL, buff=0.08)
         self.p(Create(NIV), FadeIn(PA, scale=0.3), FadeIn(LPA), rt=0.8)
         self.at(T["descend"])
-        PB = Dot(AXM.c2p(TH_D + TAU, 0), radius=0.11, color=WHITE)
+        PB = Dot(AXM.c2p(TD + P, 0), radius=0.11, color=WHITE)
         LPB = tx("descend", 22, WHITE).next_to(PB, UR, buff=0.08)
         CRB = Cross(PB, stroke_color=DANGER, stroke_width=5).scale(2.2)
         self.p(FadeIn(PB, scale=0.3), FadeIn(LPB), rt=0.6)
         self.p(Create(CRB), rt=0.5)
-        PC_ = Dot(AXM.c2p(TH_M + 2 * TAU, 0), radius=0.11, color=HL)
-        BT3 = BraceBetweenPoints(AXM.c2p(TH_M + TAU, -1.1), AXM.c2p(TH_M + 2 * TAU, -1.1), DOWN, color=TC_)
-        LT3 = mx("T", TC_, 52).next_to(BT3, DOWN, buff=0.08)
+        PC_ = Dot(AXM.c2p(TM + P, 0), radius=0.11, color=HL)
+        BT3 = BraceBetweenPoints(AXM.c2p(TM, 1.0), AXM.c2p(TM + P, 1.0), UP, color=TC_)
+        LT3 = mx("T", TC_, 52).next_to(BT3, UP, buff=0.08)
         self.p(FadeIn(PC_, scale=0.3), GrowFromCenter(BT3), FadeIn(LT3), rt=1.0)
-        AT = tx("Même hauteur ET même sens", 30, WHITE, bold=True).move_to(DOWN * 2.85)
+        AT = tx("Même hauteur ET même sens", 30, WHITE, bold=True).move_to(DOWN * 2.6)
         self.apparait(AT, rt=0.6)
         # Plus précis : plusieurs périodes
         self.at(T["precis"])
@@ -1034,18 +1087,22 @@ class Correction(Scene):
         PR = tx("Plus précis : mesurer plusieurs périodes, puis diviser", 28, WHITE).move_to(DOWN * 2.6)
         self.apparait(PR, rt=0.6)
 
-        # Exemple : 4 motifs durent 10 ms
+        # Exemple : 4 motifs durent 10 ms (sommets à 1 ; 3,5 ; 6 ; 8,5 et 11 ms)
+        def sig4(t):
+            return motif(TAU * (t - 1) / P + 0.633)
         self.at(T["ex4"] - 0.6)
         self.vider(rt=0.6, garder=(H,))
         self.at(T["ex4"])
-        AXE = axes2([0, 4.3 * TAU, 1], [-1.2, 1.2, 1], 11.0, 2.4, [0.2, 1.2, 0], tips=False)
-        SE = AXE.plot(motif, x_range=[0, 4.3 * TAU, 0.02], color=WHITE, stroke_width=3)
-        self.p(Create(AXE), Create(SE), rt=1.2)
+        RE_ = repere([0, 12, 1], [-1.2, 1.2, 0.5], 10.4, 2.2, [-0.2, 1.25, 0], xticks=range(0, 13),
+                     xnums=range(0, 13, 1), yticks=[-1, 0, 1], ynums=[-1, 0, 1], fs=22)
+        AXE = RE_[0]
+        SE = AXE.plot(sig4, x_range=[0, 12, 0.01], color=WHITE, stroke_width=3)
+        self.p(FadeIn(RE_[1]), Create(SE), rt=1.2)
         self.at(T["motifs4"])
-        B4 = BraceBetweenPoints(AXE.c2p(TH0, 1.0), AXE.c2p(TH0 + 4 * TAU, 1.0), UP, color=TC_)
+        PTS4 = VGroup(*[Dot(AXE.c2p(1 + k * P, sig4(1)), radius=0.08, color=HL) for k in range(5)])
+        B4 = BraceBetweenPoints(AXE.c2p(1, 0.95), AXE.c2p(11, 0.95), UP, color=TC_)
         L4 = row(mx(r"4\,T", TC_, 46), mx("=", WHITE, 46), val("10", r"\mathrm{ms}", WHITE, 46), buff=0.15)
-        L4.next_to(B4, UP, buff=0.08)
-        PTS4 = VGroup(*[Dot(AXE.c2p(TH0 + k * TAU, motif(TH0)), radius=0.08, color=HL) for k in range(5)])
+        L4.next_to(B4, UP, buff=0.06)
         self.p(LaggedStart(*[FadeIn(d, scale=0.3) for d in PTS4], lag_ratio=0.3), rt=1.2)
         self.p(GrowFromCenter(B4), FadeIn(L4), rt=0.8)
         # T = 10 ms / 4 = 2,5 ms, puis conversion en secondes
@@ -1053,14 +1110,14 @@ class Correction(Scene):
         TAN = row(mx("T", TC_, 56), mx("=", WHITE, 56),
                   frac(val("10", r"\mathrm{ms}", WHITE, 56), mx("4", WHITE, 56)), mx("=", WHITE, 56),
                   val(r"2{,}5", r"\mathrm{ms}", WHITE, 56), buff=0.2)
-        TAN.move_to([0, -0.9, 0]).align_to([-4.6, 0, 0], LEFT)
+        TAN.move_to([0, -1.3, 0]).align_to([-4.6, 0, 0], LEFT)
         self.p(Write(VGroup(TAN[0], TAN[1], TAN[2][1], TAN[2][2])), rt=0.6)
         self.vol(L4[2], TAN[2][0], rt=0.8)
         self.p(Write(VGroup(TAN[3], TAN[4])), rt=0.8)
         self.at(T["T_sci"])
         CV = MathTex("T", "=", r"2{,}5", r"\times", r"1\ \mathrm{ms}", font_size=56)
         CV[0].set_color(TC_)
-        CV.move_to([0, -2.4, 0]).align_to(TAN, LEFT)
+        CV.move_to([0, -2.7, 0]).align_to(TAN, LEFT)
         self.p(Write(CV), rt=0.8)
         CV2 = MathTex("T", "=", r"2{,}5", r"\times", r"10^{-3}\ \mathrm{s}", font_size=56)
         CV2[0].set_color(TC_)
@@ -1102,22 +1159,24 @@ class Correction(Scene):
         self.at(T["hauteur"])
         TH = self.titre_ecran("La fréquence fixe la hauteur du son")
         FQ = ValueTracker(300)
-        AXH = axes2([0, 1, 1], [-1.2, 1.2, 1], 11.0, 2.8, [0, 0.4, 0], tips=False)
-        ONDE = always_redraw(lambda: AXH.plot(lambda x: math.sin(2 * PI * FQ.get_value() / 100 * x), x_range=[0, 1, 0.001],
-                                              color=WHITE, stroke_width=3))
+        RH_ = repere([0, 10, 1], [-1.2, 1.2, 0.5], 10.0, 2.4, [-0.3, 0.55, 0], xticks=range(0, 11),
+                     xnums=range(0, 11, 2), yticks=[-1, 0, 1], ynums=[-1, 0, 1])
+        AXH = RH_[0]
+        ONDE = always_redraw(lambda: AXH.plot(lambda t: math.sin(TAU * FQ.get_value() * t / 1000),
+                                              x_range=[0, 10, 0.01], color=WHITE, stroke_width=3))
         AFF = always_redraw(lambda: row(mx("f", FC_, 52), mx("=", WHITE, 52),
                                         DecimalNumber(FQ.get_value(), num_decimal_places=0, font_size=52),
-                                        mx(r"\mathrm{Hz}", UNIT, 52), buff=0.15).move_to([0, -1.6, 0]))
-        self.p(Create(AXH), Create(ONDE), FadeIn(AFF), rt=1.0)
+                                        mx(r"\mathrm{Hz}", UNIT, 52), buff=0.15).move_to([0, -1.75, 0]))
+        self.p(FadeIn(RH_[1]), Create(ONDE), FadeIn(AFF), rt=1.0)
         self.add(ONDE, AFF)
         self.at(T["aigu"])
-        LAI = tx("aigu", 40, WHITE, bold=True).move_to([4.6, -1.6, 0])
+        LAI = tx("aigu", 40, WHITE, bold=True).move_to([4.6, -1.75, 0])
         self.p(FQ.animate.set_value(900), FadeIn(LAI), rt=2.0)
         self.at(T["grave"])
-        LGR = tx("grave", 40, WHITE, bold=True).move_to([-4.6, -1.6, 0])
+        LGR = tx("grave", 40, WHITE, bold=True).move_to([-4.6, -1.75, 0])
         self.p(FQ.animate.set_value(150), FadeIn(LGR), LAI.animate.set_opacity(0.3), rt=2.0)
         self.at(T["la440"])
-        LLA = tx("La du diapason", 32, WHITE).move_to(DOWN * 2.6)
+        LLA = tx("La du diapason", 32, WHITE).move_to(DOWN * 2.75)
         self.p(FQ.animate.set_value(440), FadeOut(LAI), FadeOut(LGR), FadeIn(LLA), rt=2.0)
         self.designer(LLA, rt=0.8)
         # Le timbre : même période, formes différentes
@@ -1126,18 +1185,21 @@ class Correction(Scene):
         self.vider(rt=0.5, garder=(H,))
         self.at(T["timbre"])
         TT = self.titre_ecran("Même note, sons différents")
-        AXG = axes2([0, 3 * TAU, 1], [-1.2, 1.2, 1], 8.6, 1.8, [0.9, 1.1, 0], tips=False)
-        AXP = axes2([0, 3 * TAU, 1], [-1.2, 1.2, 1], 8.6, 1.8, [0.9, -1.2, 0], tips=False)
-        SG = AXG.plot(guitare, x_range=[0, 3 * TAU, 0.02], color=WHITE, stroke_width=3)
-        SP = AXP.plot(piano, x_range=[0, 3 * TAU, 0.02], color=WHITE, stroke_width=3)
-        LG = tx("guitare", 28, SOFT).next_to(AXG, LEFT, buff=0.3)
-        LP = tx("piano", 28, SOFT).next_to(AXP, LEFT, buff=0.3)
-        self.p(Create(AXG), Create(SG), FadeIn(LG), rt=1.2)
-        self.p(Create(AXP), Create(SP), FadeIn(LP), rt=1.2)
+        RG_ = repere([0, 7.5, 0.5], [-1.2, 1.2, 0.5], 8.0, 1.6, [0.6, 1.3, 0], xticks=[k * 0.5 for k in range(16)],
+                     yticks=[-1, 0, 1], ynums=[-1, 0, 1], fs=20)
+        RP_ = repere([0, 7.5, 0.5], [-1.2, 1.2, 0.5], 8.0, 1.6, [0.6, -1.1, 0], xticks=[k * 0.5 for k in range(16)],
+                     xnums=range(0, 8), yticks=[-1, 0, 1], ynums=[-1, 0, 1], fs=20)
+        AXG, AXP = RG_[0], RP_[0]
+        SG = AXG.plot(lambda t: guitare(TAU * t / P), x_range=[0, 7.5, 0.01], color=WHITE, stroke_width=3)
+        SP = AXP.plot(lambda t: piano(TAU * t / P), x_range=[0, 7.5, 0.01], color=WHITE, stroke_width=3)
+        LG = tx("guitare", 28, SOFT).move_to([-5.2, 1.3, 0])
+        LP = tx("piano", 28, SOFT).move_to([-5.2, -1.1, 0])
+        self.p(FadeIn(RG_[1]), Create(SG), FadeIn(LG), rt=1.2)
+        self.p(FadeIn(RP_[1]), Create(SP), FadeIn(LP), rt=1.2)
         self.at(T["meme_periode"])
-        GUIDES = VGroup(*[DashedLine(AXG.c2p(k * TAU, 1.2), AXP.c2p(k * TAU, -1.2), color=TC_, stroke_width=2)
+        GUIDES = VGroup(*[DashedLine(AXG.c2p(k * P, 1.2), AXP.c2p(k * P, -1.2), color=TC_, stroke_width=2)
                           for k in range(1, 3)])
-        LMP = mx("T", TC_, 48).next_to(GUIDES, UP, buff=0.1)
+        LMP = mx("T", TC_, 44).next_to(GUIDES, UP, buff=0.05)
         self.p(LaggedStart(*[Create(g) for g in GUIDES], lag_ratio=0.3), FadeIn(LMP), rt=1.0)
         self.at(T["forme"])
         self.p(Indicate(SG, color=HL, scale_factor=1.02), Indicate(SP, color=HL, scale_factor=1.02), rt=1.0)
@@ -1153,17 +1215,18 @@ class Correction(Scene):
         self.at(T["oreille"])
         TO = self.titre_ecran("Et notre oreille ?")
         # Échelle des fréquences (logarithmique) : infrasons, audible, ultrasons
-        X_L, X_R, Y_E = -6.2, 6.2, 0.4
+        X_L, X_R, Y_E = -6.0, 5.6, 0.4
 
         def x_f(f):
-            return X_L + (math.log10(f) - 0) / 6 * (X_R - X_L)       # de 1 Hz à 1 MHz
-        AXF = Line([X_L, Y_E, 0], [X_R, Y_E, 0], color=GRIS2, stroke_width=2)
+            return X_L + math.log10(f) / 6 * (X_R - X_L)       # de 1 Hz à 1 MHz
+        AXF = Arrow([X_L, Y_E, 0], [X_R + 0.5, Y_E, 0], buff=0, color=GRIS2, stroke_width=2.5, tip_length=0.16,
+                    max_tip_length_to_length_ratio=0.5, max_stroke_width_to_length_ratio=50)
         GR = VGroup(*[VGroup(Line([x_f(f), Y_E - 0.08, 0], [x_f(f), Y_E + 0.08, 0], color=GRIS2, stroke_width=2),
                              mx(lab, SOFT, 30).next_to([x_f(f), Y_E, 0], DOWN, buff=0.15))
                       for f, lab in [(1, r"1\ \mathrm{Hz}"), (20, r"20\ \mathrm{Hz}"), (1000, r"1\ \mathrm{kHz}"),
                                      (20000, r"20\ \mathrm{kHz}"), (1e6, r"1\ \mathrm{MHz}")]])
-        LFR = mx("f", FC_, 44).next_to(AXF, RIGHT, buff=0.12)
-        self.p(Create(AXF), FadeIn(GR), FadeIn(LFR), rt=1.0)
+        LFR = mx("f", FC_, 44).next_to(AXF.get_end(), UP, buff=0.12)
+        self.p(GrowArrow(AXF), FadeIn(GR), FadeIn(LFR), rt=1.0)
         self.at(T["audible"])
         ZA = Rectangle(width=x_f(20000) - x_f(20), height=0.6, stroke_width=0, fill_color=WHITE, fill_opacity=0.85)
         ZA.move_to([(x_f(20) + x_f(20000)) / 2, Y_E + 0.45, 0])
@@ -1185,34 +1248,38 @@ class Correction(Scene):
         self.at(T["amplitude"] - 0.5)
         self.vider(rt=0.5, garder=(H,))
         self.at(T["amplitude"])
-        AX1 = axes2([0, 3 * TAU, 1], [-1.2, 1.2, 1], 4.6, 1.5, [-3.9, 1.4, 0], tips=False)
-        AX2 = axes2([0, 3 * TAU, 1], [-1.2, 1.2, 1], 4.6, 1.5, [-3.9, -1.0, 0], tips=False)
-        S1 = AX1.plot(lambda x: 0.35 * math.sin(x), x_range=[0, 3 * TAU, 0.02], color=WHITE, stroke_width=3)
-        S2 = AX2.plot(lambda x: 1.0 * math.sin(x), x_range=[0, 3 * TAU, 0.02], color=WHITE, stroke_width=3)
-        L1 = tx("faible amplitude", 22, SOFT).next_to(AX1, DOWN, buff=0.1)
-        L2 = tx("grande amplitude", 22, SOFT).next_to(AX2, DOWN, buff=0.1)
-        self.p(Create(AX1), Create(S1), FadeIn(L1), Create(AX2), Create(S2), FadeIn(L2), rt=1.5)
+        RA1 = repere([0, 7.5, 0.5], [-1.2, 1.2, 0.5], 4.4, 1.5, [-3.6, 1.5, 0], xticks=[k * 0.5 for k in range(16)],
+                     yticks=[-1, 0, 1], ynums=[-1, 0, 1], fs=20)
+        RA2 = repere([0, 7.5, 0.5], [-1.2, 1.2, 0.5], 4.4, 1.5, [-3.6, -0.9, 0], xticks=[k * 0.5 for k in range(16)],
+                     xnums=range(0, 8, 2), yticks=[-1, 0, 1], ynums=[-1, 0, 1], fs=20)
+        AX1, AX2 = RA1[0], RA2[0]
+        S1 = AX1.plot(lambda t: 0.35 * math.sin(TAU * t / P), x_range=[0, 7.5, 0.01], color=WHITE, stroke_width=3)
+        S2 = AX2.plot(lambda t: 1.0 * math.sin(TAU * t / P), x_range=[0, 7.5, 0.01], color=WHITE, stroke_width=3)
+        L1 = tx("faible amplitude", 22, SOFT).next_to(RA1, DOWN, buff=0.1)
+        L2 = tx("grande amplitude", 22, SOFT).next_to(RA2, DOWN, buff=0.1)
+        self.p(FadeIn(RA1[1]), Create(S1), FadeIn(L1), FadeIn(RA2[1]), Create(S2), FadeIn(L2), rt=1.5)
         self.at(T["intense"])
         INT = tx("plus intense", 26, WHITE, bold=True).next_to(L2, DOWN, buff=0.15)
         self.p(FadeIn(INT), Indicate(S2, color=HL, scale_factor=1.03), rt=0.8)
-        # Échelle des niveaux d'intensité sonore (en dB)
+        # Échelle des niveaux d'intensité sonore (en dB), orientée vers le haut
         self.at(T["niveau"])
-        Y0, Y1, XD = -2.7, 2.2, 1.3
+        Y0, Y1, XD = -2.7, 2.0, 1.3
 
         def y_db(L):
             return Y0 + L / 130 * (Y1 - Y0)
-        ECH = Line([XD, Y0, 0], [XD, Y1, 0], color=GRIS2, stroke_width=3)
+        ECH = Arrow([XD, Y0, 0], [XD, Y1 + 0.4, 0], buff=0, color=GRIS2, stroke_width=3, tip_length=0.16,
+                    max_tip_length_to_length_ratio=0.5, max_stroke_width_to_length_ratio=50)
         GRD = VGroup(*[VGroup(Line([XD - 0.08, y_db(L), 0], [XD + 0.08, y_db(L), 0], color=GRIS2, stroke_width=2),
                               mx(str(L), SOFT, 30).next_to([XD, y_db(L), 0], LEFT, buff=0.15))
                        for L in range(0, 131, 20)])
-        LL = row(mx("L", WHITE, 44), mx(r"(\mathrm{dB})", UNIT, 36), buff=0.1).next_to(ECH, UP, buff=0.15)
-        self.p(Create(ECH), FadeIn(GRD), FadeIn(LL), rt=1.0)
+        LL = row(mx("L", WHITE, 44), mx(r"(\mathrm{dB})", UNIT, 36), buff=0.1).next_to(ECH.get_end(), RIGHT, buff=0.15)
+        self.p(GrowArrow(ECH), FadeIn(GRD), FadeIn(LL), rt=1.0)
         self.at(T["sonometre"])
         SONO = VGroup(RoundedRectangle(corner_radius=0.1, width=0.7, height=1.2, stroke_color=WHITE, stroke_width=2.5,
                                        fill_color=GRIS3, fill_opacity=1),
                       Rectangle(width=0.5, height=0.3, stroke_width=0, fill_color="#9EE6A0", fill_opacity=1))
         SONO[1].shift(UP * 0.25)
-        SONO.move_to([2.4, 1.85, 0])
+        SONO.move_to([3.6, 1.75, 0])
         LSO = tx("sonomètre", 24, SOFT).next_to(SONO, RIGHT, buff=0.25)
         self.p(FadeIn(SONO), FadeIn(LSO), rt=0.6)
         self.at(T["non_prop"])
@@ -1237,29 +1304,52 @@ class Correction(Scene):
         self.p(GrowFromEdge(ZD, DOWN), FadeIn(LD), VGroup(NP, DBL).animate.set_opacity(0.35), rt=1.0)
         self.eclair(ZD, DANGER)
 
-        # ---------- À retenir ----------
+        # ---------- À retenir : une petite image à côté de chaque idée ----------
         self.at(T["resume"] - 0.6)
         H.clear_updaters()
         self.vider(rt=0.6)
         self.set_q("À retenir")
         TRE = tx("À retenir", 44, WHITE, bold=True).move_to(UP * 2.85)
         self.p(FadeIn(TRE), rt=0.4)
-        R1 = tx("Un son naît d'une vibration", 30, WHITE)
-        R2 = tx("Il se propage de proche en proche dans un milieu matériel, jamais dans le vide", 30, WHITE, w=12.4)
-        R3 = row(mx(r"v \approx 340\ \mathrm{m\cdot s^{-1}}", WHITE, 44), tx("dans l'air, bien moins vite que la lumière",
-                                                                         30, WHITE), buff=0.3)
-        R4 = row(tx("Son périodique :", 30, WHITE), mx("f", FC_, 48), mx("=", WHITE, 48), mx(r"\dfrac{1}{T}", WHITE, 48),
-                 buff=0.2)
-        R4b = tx("La fréquence fixe la hauteur, la forme du signal fixe le timbre", 30, WHITE, w=12.4)
-        R5 = tx("Audible de 20 Hz à 20 kHz ; danger au-delà de 85 dB", 30, WHITE)
-        RES_ = VGroup(R1, R2, R3, R4, R4b, R5).arrange(DOWN, aligned_edge=LEFT, buff=0.3).move_to(DOWN * 0.35)
-        ajuster(RES_, 12.6, 5.6)
-        for cle, m in [("r_vib", R1), ("r_prop", R2), ("r_lum", R3), ("r_per", R4), ("r_haut", R4b),
-                       ("r_audible", R5)]:
-            self.at(T[cle])
-            self.p(FadeIn(m, shift=RIGHT * 0.2), rt=0.6)
-        self.at(T["r_db"])
-        self.designer(R5, rt=0.9)
+        X_IC, X_TX = -5.7, -4.9
+        hp_ = haut_parleur(0.4)
+        IC1 = VGroup(hp_, *[Arc(radius=0.18 + 0.14 * k, angle=PI / 2, start_angle=-PI / 4, stroke_color=WHITE,
+                                stroke_width=2.5).move_arc_center_to(hp_.get_right() + LEFT * 0.05) for k in range(2)])
+        IC2 = VGroup(*[Dot([0.11 * i + 0.05 * math.sin(1.3 * i), 0.13 * j, 0], radius=0.04, color=CLAIR)
+                       for i in range(8) for j in range(3)])
+        IC3 = eclair(0.6)
+        mini = FunctionGraph(lambda x: 0.22 * motif(TAU * x / 0.45), x_range=[0, 0.9, 0.005], color=WHITE,
+                             stroke_width=2.5)
+        IC4 = VGroup(mini, Line([0.16, -0.3, 0], [0.61, -0.3, 0], color=TC_, stroke_width=4))
+        IC5 = FunctionGraph(lambda x: 0.2 * math.sin(TAU * (1.2 * x + 3.2 * x * x)), x_range=[0, 0.9, 0.005],
+                            color=WHITE, stroke_width=2.5)
+        IC6 = oreille(0.7)
+        IC7 = VGroup(Rectangle(width=0.2, height=0.6, stroke_color=GRIS2, stroke_width=2, fill_color=GRIS3,
+                               fill_opacity=1),
+                     Rectangle(width=0.2, height=0.2, stroke_width=0, fill_color=DANGER, fill_opacity=1))
+        IC7[1].align_to(IC7[0], UP)
+        R1 = tx("Un son naît d'une vibration", 28, WHITE)
+        R2 = tx("Il se propage de proche en proche dans la matière, jamais dans le vide", 28, WHITE, w=11.4)
+        R3 = row(mx(r"v \approx 340\ \mathrm{m\cdot s^{-1}}", WHITE, 42),
+                 tx("dans l'air, bien moins vite que la lumière", 28, WHITE), buff=0.3)
+        R4 = row(tx("Son périodique :", 28, WHITE), mx("f", FC_, 44), mx("=", WHITE, 44),
+                 mx(r"\dfrac{1}{T}", WHITE, 40), buff=0.2)
+        R5 = tx("La fréquence fixe la hauteur, la forme du signal fixe le timbre", 28, WHITE, w=11.4)
+        R6 = tx("On entend de 20 Hz à 20 kHz", 28, WHITE)
+        R7 = tx("Au-delà de 85 dB, on protège ses oreilles", 28, WHITE)
+        LIGNES_R = []
+        for i, (ic, r) in enumerate([(IC1, R1), (IC2, R2), (IC3, R3), (IC4, R4), (IC5, R5), (IC6, R6), (IC7, R7)]):
+            y = 2.0 - 0.8 * i
+            ajuster(ic, 0.9, 0.55)
+            ic.move_to([X_IC, y, 0])
+            ajuster(r, 11.4, 0.75)
+            r.move_to([0, y, 0]).align_to([X_TX, 0, 0], LEFT)
+            LIGNES_R.append(VGroup(ic, r))
+        cles = [T["r_vib"], T["r_prop"], T["r_lum"] - 2.6, T["r_per"], T["r_haut"], T["r_audible"], T["r_db"]]
+        for t_, ligne in zip(cles, LIGNES_R):
+            self.at(t_)
+            self.p(FadeIn(ligne[0], scale=0.6), FadeIn(ligne[1], shift=RIGHT * 0.2), rt=0.6)
+        self.designer(LIGNES_R[6][1], DANGER, rt=0.9)
         # Fin : marge de 10 s après la fin du SRT, à couper au montage
         self.at(T["fin_audio"])
         self.pause(10.0)
