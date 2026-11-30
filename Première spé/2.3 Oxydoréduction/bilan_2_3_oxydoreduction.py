@@ -325,6 +325,29 @@ def repere(xr, yr, xl, yl, centre, xlab=r"t\ (\mathrm{ms})", ylab=r"u\ (\mathrm{
     return VGroup(ax, decor)
 
 
+# ---------- Vision microscopique ----------
+def atome(sym, c, r=0.24, fs=20, charge=None, lab=WHITE, bord=WHITE):
+    """Atome ou ion monoatomique : boule colorée, symbole ET charge à l'intérieur (ex. Cu²⁺).
+    Le texte est réduit s'il ne tient pas dans la boule."""
+    d = Circle(radius=r, stroke_color=bord, stroke_width=1.5, fill_color=c, fill_opacity=1)
+    g = VGroup(d)
+    if sym or charge:
+        s = (r"\mathrm{%s}" % sym if sym else "") + (r"^{%s}" % charge if charge else "")
+        t = MathTex(s, font_size=fs, color=lab)
+        if t.width > 1.62 * r:
+            t.scale_to_fit_width(1.62 * r)
+        g.add(t.move_to(d))
+    return g
+
+
+def electron(r=0.1, c="#FF6F91"):
+    """Électron : petite boule avec son signe « − »."""
+    d = Dot(radius=r, color=c)
+    m = MathTex("-", color="#111318", font_size=40)
+    m.scale_to_fit_width(1.1 * r).move_to(d)
+    return VGroup(d, m)
+
+
 # =====================================================================
 #  Gestes inspirés de 3Blue1Brown (voir style-3b1b.md)
 # =====================================================================
@@ -419,19 +442,9 @@ def coche(c=RES, s=1.0):
 # =====================================================================
 #  Vision microscopique
 # =====================================================================
-def atome(sym, c, r=0.24, fs=20, charge=None, lab=WHITE, bord=WHITE):
-    """Atome ou ion : disque coloré, symbole au centre, charge en exposant à l'extérieur."""
-    d = Circle(radius=r, stroke_color=bord, stroke_width=1.5, fill_color=c, fill_opacity=1)
-    g = VGroup(d)
-    if sym:
-        g.add(MathTex(r"\mathrm{%s}" % sym, font_size=fs, color=lab).move_to(d))
-    if charge:
-        g.add(MathTex(charge, font_size=fs * 0.8, color=WHITE).move_to(d.get_corner(UR) + UR * 0.07))
-    return g
-
-
-def electron(r=0.07):
-    return Dot(radius=r, color=EL_)
+# atome(), electron() : dans la boîte à outils (charge à l'intérieur de la boule, signe « − » sur l'électron)
+def electron_(r=0.1):
+    return electron(r, EL_)
 
 
 def mol_mno4(s=1.0):
@@ -451,8 +464,9 @@ def mol_eau(s=1.0):
     return VGroup(o, *hs).scale(s)
 
 
-def h_plus(r=0.08):
-    return Circle(radius=r, stroke_width=0, fill_color=H_C, fill_opacity=1)
+def h_plus(r=0.12):
+    """Ion H+ : petite boule blanche avec sa charge à l'intérieur."""
+    return atome(None, H_C, r=r, fs=20, charge="+", lab=INK, bord=H_C)
 
 
 # =====================================================================
@@ -814,6 +828,18 @@ class Correction(Scene):
         self.add(h)
         return h
 
+    def puces(self, labels, y, fs=22):
+        """Rangée d'étapes en pastilles, toutes à la même taille de police."""
+        g = VGroup()
+        for s in labels:
+            t = txm(s, fs, WHITE, w=99)
+            r = RoundedRectangle(corner_radius=0.12, width=t.width + 0.35, height=0.5, stroke_color=GRIS2,
+                                 stroke_width=1.5, fill_color=GRIS3, fill_opacity=1)
+            g.add(VGroup(r, t.move_to(r)))
+        g.arrange(RIGHT, buff=0.22).move_to([0, y, 0])
+        ajuster(g, 12.6)
+        return g
+
     def activer(self, items, k, rt=0.5):
         """Liste d'étapes : l'étape k est pleine et cerclée de jaune, les autres estompées."""
         anims = []
@@ -873,7 +899,7 @@ class Correction(Scene):
         PTB = np.array([XB + 0.9, YB - 0.4, 0])
         LIEN = VGroup(Circle(radius=0.14, stroke_color=GRIS2, stroke_width=2).move_to(PTB),
                       Line(PTB + RIGHT * 0.14, BULLE.get_left(), color=GRIS2, stroke_width=2))
-        IONS_B = VGroup(*[atome("Cu", CU_ION, r=0.19, fs=15, charge="2+").move_to(CB + np.array([dx, dy, 0]))
+        IONS_B = VGroup(*[atome("Cu", CU_ION, r=0.23, fs=18, charge="2+").move_to(CB + np.array([dx, dy, 0]))
                           for dx, dy in [(-0.3, 0.27), (0.27, 0.3), (-0.25, -0.3), (0.3, -0.25)]])
         self.p(Create(LIEN), FadeIn(BULLE), rt=0.6)
         self.p(LaggedStart(*[FadeIn(i, scale=0.5) for i in IONS_B], lag_ratio=0.2), rt=0.9)
@@ -915,7 +941,7 @@ class Correction(Scene):
         self.at(T["test_zn"])
         O3c = txm("→ test des ions $\\mathrm{Zn^{2+}}$", 26, WHITE).move_to([0, -1.85, 0]).align_to([X0 + 0.4, 0, 0],
                                                                                                     LEFT)
-        IONS_Z = VGroup(*[atome("Zn", ZN_MET, r=0.19, fs=15, charge="2+").move_to(CB + np.array([dx, dy, 0]))
+        IONS_Z = VGroup(*[atome("Zn", ZN_MET, r=0.23, fs=18, charge="2+").move_to(CB + np.array([dx, dy, 0]))
                           for dx, dy in [(-0.28, 0.22), (0.3, 0.05), (-0.05, -0.35)]])
         self.p(FadeIn(O3c), LaggedStart(*[FadeIn(i, scale=0.5) for i in IONS_Z], lag_ratio=0.25), rt=1.2)
         self.at(T["contient"])
@@ -946,12 +972,12 @@ class Correction(Scene):
                 if np.linalg.norm(np.array([x, y, 0]) - C) < R - 0.26:
                     RESEAU.add(atome(None, ZN_MET, r=0.2, bord="#5E6670").move_to([x, y, 0]))
                     pos_res.append((k, y))
-        IONS = VGroup(*[atome("Cu", CU_ION, r=0.21, fs=16, charge="2+").move_to(C + np.array([dx, dy, 0]))
+        IONS = VGroup(*[atome("Cu", CU_ION, r=0.25, fs=18, charge="2+").move_to(C + np.array([dx, dy, 0]))
                         for dx, dy in [(0.55, 1.25), (1.35, 0.55), (0.7, -0.25), (1.55, -0.8), (0.75, -1.35),
                                        (1.1, 1.55)]])
         LEG = VGroup(atome(None, ZN_MET, r=0.13, bord="#5E6670"), tx("atome Zn", 22, SOFT),
                      atome(None, CU_ION, r=0.13), txm("ion $\\mathrm{Cu^{2+}}$", 22, SOFT),
-                     electron(0.08), txm("électron $e^-$", 22, EL_)).arrange(RIGHT, buff=0.15)
+                     electron_(0.12), txm("électron $e^-$", 22, EL_)).arrange(RIGHT, buff=0.15)
         for k in (2, 4):
             LEG[k].shift(RIGHT * 0.35)
         for k in (3, 5):
@@ -973,13 +999,13 @@ class Correction(Scene):
         # un atome de zinc perd 2 électrons
         self.at(T["zn_perd"])
         A = surf(C[1] + 0.7)
-        EA = VGroup(electron(), electron()).move_to(A)
+        EA = VGroup(electron_(), electron_()).move_to(A)
         L1 = txm("$\\mathrm{Zn}$ perd 2 $e^-$", 26, WHITE).move_to([XC, 1.45, 0])
         self.p(Indicate(A, color=HL, scale_factor=1.4), FadeIn(L1), rt=0.8)
         self.p(EA[0].animate.move_to(A.get_center() + np.array([-0.3, 0.12, 0])),
                EA[1].animate.move_to(A.get_center() + np.array([-0.3, -0.12, 0])), rt=0.8)
         self.at(T["zn_ion"])
-        ZN2 = atome("Zn", ZN_MET, r=0.21, fs=16, charge="2+").move_to(A)
+        ZN2 = atome("Zn", ZN_MET, r=0.25, fs=18, charge="2+").move_to(A)
         L1b = txm("→ ion $\\mathrm{Zn^{2+}}$", 28, WHITE).move_to([XC, 1.0, 0])
         self.p(FadeTransform(A, ZN2), FadeIn(L1b), rt=0.6)
         self.p(ZN2.animate.move_to(C + np.array([0.4, 1.78, 0])), rt=1.4)
@@ -1010,10 +1036,10 @@ class Correction(Scene):
         A2, A3 = surf(C[1] - 1.15), surf(C[1] + 1.15)
         S2, S3 = np.array([X_I + 0.23, C[1] - 0.8, 0]), np.array([X_I + 0.23, C[1] + 0.12, 0])
         B2, B3 = IONS[4], IONS[1]
-        Z2 = atome("Zn", ZN_MET, r=0.21, fs=16, charge="2+").move_to(A2)
-        Z3 = atome("Zn", ZN_MET, r=0.21, fs=16, charge="2+").move_to(A3)
-        E2 = VGroup(electron(), electron()).arrange(DOWN, buff=0.1).move_to(A2)
-        E3 = VGroup(electron(), electron()).arrange(DOWN, buff=0.1).move_to(A3)
+        Z2 = atome("Zn", ZN_MET, r=0.25, fs=18, charge="2+").move_to(A2)
+        Z3 = atome("Zn", ZN_MET, r=0.25, fs=18, charge="2+").move_to(A3)
+        E2 = VGroup(electron_(), electron_()).arrange(DOWN, buff=0.1).move_to(A2)
+        E3 = VGroup(electron_(), electron_()).arrange(DOWN, buff=0.1).move_to(A3)
         TR = tx("C'est une réaction d'oxydo-réduction", 36, WHITE, bold=True).move_to(UP * 2.85)
         self.p(FadeOut(FL), FadeTransform(TA, TR), FadeIn(E2), FadeIn(E3), FadeTransform(A2, Z2), FadeTransform(A3, Z3),
                rt=0.7)
@@ -1035,7 +1061,7 @@ class Correction(Scene):
         TOX = tx("Oxydant", 44, OX_, bold=True).move_to([XO, 2.3, 0])
         DOX = tx("Capte un ou plusieurs électrons", 26, WHITE, w=5.6).move_to([XO, 1.6, 0])
         ION_O = atome("Cu", CU_ION, r=0.36, fs=24, charge="2+").move_to([XO + 0.5, 0.3, 0])
-        EO = VGroup(electron(0.09), electron(0.09)).arrange(DOWN, buff=0.25).move_to([XO - 1.6, 0.3, 0])
+        EO = VGroup(electron_(0.12), electron_(0.12)).arrange(DOWN, buff=0.25).move_to([XO - 1.6, 0.3, 0])
         self.p(FadeIn(TOX), FadeIn(DOX), FadeIn(ION_O), FadeIn(EO), rt=0.8)
         self.p(EO.animate.move_to(ION_O.get_center() + LEFT * 0.42).scale(0.8), rt=1.0)
         self.at(T["ox_ici"])
@@ -1045,7 +1071,7 @@ class Correction(Scene):
         TRD = tx("Réducteur", 44, RD_, bold=True).move_to([XR, 2.3, 0])
         DRD = tx("Cède un ou plusieurs électrons", 26, WHITE, w=5.6).move_to([XR, 1.6, 0])
         AT_R = atome("Zn", ZN_MET, r=0.36, fs=24).move_to([XR - 0.5, 0.3, 0])
-        ER = VGroup(electron(0.09), electron(0.09)).arrange(DOWN, buff=0.25).move_to(AT_R.get_center() + RIGHT * 0.42)
+        ER = VGroup(electron_(0.12), electron_(0.12)).arrange(DOWN, buff=0.25).move_to(AT_R.get_center() + RIGHT * 0.42)
         self.p(FadeIn(TRD), FadeIn(DRD), FadeIn(AT_R), FadeIn(ER), rt=0.8)
         self.p(ER.animate.move_to([XR + 1.6, 0.3, 0]).scale(1.2), rt=1.0)
         self.at(T["red_ici"])
@@ -1071,7 +1097,7 @@ class Correction(Scene):
         self.p(FadeIn(TRE, shift=DOWN * 0.1), rt=0.6)
         self.at(T["red_ex"])
         I1 = atome("Cu", CU_ION, r=0.34, fs=22, charge="2+").move_to([XO - 1.2, 0.1, 0])
-        E1_ = VGroup(electron(0.09), electron(0.09)).arrange(DOWN, buff=0.2).move_to([XO - 2.3, 0.1, 0])
+        E1_ = VGroup(electron_(0.12), electron_(0.12)).arrange(DOWN, buff=0.2).move_to([XO - 2.3, 0.1, 0])
         FLR = Arrow([XO - 0.6, 0.1, 0], [XO + 0.6, 0.1, 0], buff=0, color=WHITE, stroke_width=3)
         AT1 = atome("Cu", CU_MET, r=0.34, fs=22).move_to([XO + 1.25, 0.1, 0])
         TX1 = txm("L'oxydant $\\mathrm{Cu^{2+}}$ est réduit en $\\mathrm{Cu}$", 26, WHITE, w=5.8).move_to([XO, -0.85, 0])
@@ -1089,7 +1115,7 @@ class Correction(Scene):
         AT2 = atome("Zn", ZN_MET, r=0.34, fs=22).move_to([XR - 1.25, 0.1, 0])
         FLO = Arrow([XR - 0.6, 0.1, 0], [XR + 0.6, 0.1, 0], buff=0, color=WHITE, stroke_width=3)
         I2_ = atome("Zn", ZN_MET, r=0.34, fs=22, charge="2+").move_to([XR + 1.25, 0.1, 0])
-        E2_ = VGroup(electron(0.09), electron(0.09)).arrange(DOWN, buff=0.2).move_to(I2_)
+        E2_ = VGroup(electron_(0.12), electron_(0.12)).arrange(DOWN, buff=0.2).move_to(I2_)
         TX2 = txm("Le réducteur $\\mathrm{Zn}$ est oxydé en $\\mathrm{Zn^{2+}}$", 26, WHITE, w=5.8).move_to(
             [XR, -0.85, 0])
         TX2[1].set_color(RD_)
@@ -1119,8 +1145,8 @@ class Correction(Scene):
         TC = tx("Couple oxydant-réducteur", 38, WHITE, bold=True).move_to(UP * 2.85)
         self.p(FadeIn(TC), rt=0.5)
         self.at(T["transforment"])
-        PI_ = np.array([-2.4, 1.3, 0])
-        PA_ = np.array([2.4, 1.3, 0])
+        PI_ = np.array([-2.4, 1.5, 0])
+        PA_ = np.array([2.4, 1.5, 0])
         ION_C = atome("Cu", CU_ION, r=0.36, fs=24, charge="2+").move_to(PI_)
         ATO_C = atome("Cu", CU_MET, r=0.36, fs=24).move_to(PA_)
         ARC_H = CurvedArrow(PI_ + RIGHT * 0.5 + UP * 0.15, PA_ + LEFT * 0.5 + UP * 0.15, angle=-PI / 3, color=WHITE,
@@ -1131,40 +1157,40 @@ class Correction(Scene):
         LB = txm("perte de 2 $e^-$", 24, EL_).next_to(ARC_B, DOWN, buff=0.08)
         self.p(FadeIn(ION_C), FadeIn(ATO_C), rt=0.6)
         CHEM_H = ArcBetweenPoints(PI_ + RIGHT * 0.5 + UP * 0.15, PA_ + LEFT * 0.5 + UP * 0.15, angle=-PI / 3)
-        EC = electron(0.09).move_to(CHEM_H.get_start())
+        EC = electron_(0.12).move_to(CHEM_H.get_start())
         self.p(Create(ARC_H), FadeIn(LH), rt=0.8)
         self.p(MoveAlongPath(EC, CHEM_H), Indicate(ATO_C, color=HL, scale_factor=1.25), rt=1.4)
         self.remove(EC)
         CHEM_B = ArcBetweenPoints(PA_ + LEFT * 0.5 + DOWN * 0.15, PI_ + RIGHT * 0.5 + DOWN * 0.15, angle=-PI / 3)
-        EC2 = electron(0.09).move_to(CHEM_B.get_start())
+        EC2 = electron_(0.12).move_to(CHEM_B.get_start())
         self.p(Create(ARC_B), FadeIn(LB), rt=0.8)
         self.p(MoveAlongPath(EC2, CHEM_B), Indicate(ION_C, color=HL, scale_factor=1.25), rt=1.4)
         self.remove(EC2)
         self.at(T["conjugues"])
-        LCJ = tx("conjugués", 28, WHITE, bold=True).move_to([0, 1.3, 0])
+        LCJ = tx("conjugués", 28, WHITE, bold=True).move_to([0, 1.5, 0])
         self.apparait(LCJ, rt=0.5)
         self.at(T["note"])
-        NC = eqx(r"\mathrm{Cu^{2+}}", "/", r"\mathrm{Cu}", fs=96, couleurs={0: OX_, 2: RD_}).move_to([0, -0.75, 0])
+        NC = eqx(r"\mathrm{Cu^{2+}}", "/", r"\mathrm{Cu}", fs=96, couleurs={0: OX_, 2: RD_}).move_to([0, -1.0, 0])
         self.p(TransformFromCopy(ION_C, NC[0]), FadeIn(NC[1]), TransformFromCopy(ATO_C, NC[2]), rt=1.2)
         LOX = tx("Ox", 30, OX_, bold=True).next_to(NC[0], UP, buff=0.2)
         LRD = tx("Red", 30, RD_, bold=True).next_to(NC[2], UP, buff=0.2)
         self.at(T["convention"])
         CVN = MarkupText('Toujours l\'<span fgcolor="%s">oxydant</span> à gauche, le <span fgcolor="%s">réducteur</span>'
-                         ' à droite' % (OX_, RD_), font_size=30, color=WHITE).move_to([0, -1.85, 0])
+                         ' à droite' % (OX_, RD_), font_size=30, color=WHITE).move_to([0, -2.05, 0])
         self.p(FadeIn(LOX), FadeIn(LRD), FadeIn(CVN), rt=0.8)
         self.designer(LOX, rt=0.7)
         self.designer(LRD, rt=0.7)
         self.at(T["zn_couple"])
-        NZ = eqx(r"\mathrm{Zn^{2+}}", "/", r"\mathrm{Zn}", fs=96, couleurs={0: OX_, 2: RD_}).move_to([3.2, -0.75, 0])
+        NZ = eqx(r"\mathrm{Zn^{2+}}", "/", r"\mathrm{Zn}", fs=96, couleurs={0: OX_, 2: RD_}).move_to([3.2, -1.0, 0])
         self.p(VGroup(NC, LOX, LRD).animate.shift(LEFT * 3.2), FadeIn(NZ, shift=LEFT * 0.3), rt=1.0)
         self.at(T["autres"])
         self.p(FadeOut(CVN), rt=0.4)
-        AUT = tx("Autres couples à connaître", 26, SOFT).move_to([0, -1.85, 0])
+        AUT = tx("Autres couples à connaître", 26, SOFT).move_to([0, -2.05, 0])
         self.p(FadeIn(AUT), rt=0.4)
         COUPLES = VGroup(*[eqx(o, "/", r, fs=52, couleurs={0: OX_, 2: RD_}) for o, r in
                            [(r"\mathrm{Fe^{3+}}", r"\mathrm{Fe^{2+}}"), (r"\mathrm{H^+}", r"\mathrm{H_2}"),
                             (r"\mathrm{I_2}", r"\mathrm{I^-}"), (r"\mathrm{MnO_4^-}", r"\mathrm{Mn^{2+}}")]])
-        COUPLES.arrange(RIGHT, buff=0.75).move_to([0, -2.7, 0])
+        COUPLES.arrange(RIGHT, buff=0.75).move_to([0, -2.85, 0])
         ajuster(COUPLES, 12.4)
         for cle, m in zip(["fe", "h2", "i2", "mno4"], COUPLES):
             self.at(T[cle])
@@ -1275,15 +1301,8 @@ class Correction(Scene):
         # les 4 étapes
         self.at(T["e1"] - 0.5)
         self.vider(rt=0.5)
-        CH = VGroup()
-        for s in ["1 · Éléments autres que O et H", "2 · O avec $\\mathrm{H_2O}$", "3 · H avec $\\mathrm{H^+}$",
-                  "4 · Charges avec $e^-$"]:
-            t = txm(s, 22, WHITE)
-            r = RoundedRectangle(corner_radius=0.12, width=t.width + 0.35, height=0.5, stroke_color=GRIS2,
-                                 stroke_width=1.5, fill_color=GRIS3, fill_opacity=1)
-            CH.add(VGroup(r, t.move_to(r)))
-        CH.arrange(RIGHT, buff=0.22).move_to([0, 2.7, 0])
-        ajuster(CH, 12.6)
+        CH = self.puces(["1 · Éléments autres que O et H", "2 · O avec $\\mathrm{H_2O}$", "3 · H avec $\\mathrm{H^+}$",
+                         "4 · Charges avec $e^-$"], 2.7)
         EQ = eqx(r"\mathrm{MnO_4^{-}}", "+", r"8\,\mathrm{H^+}", "+", r"5\,e^-", "=", r"\mathrm{Mn^{2+}}", "+",
                  r"4\,\mathrm{H_2O}", fs=64, couleurs={0: OX_, 4: EL_, 6: RD_}).move_to([0, -0.3, 0])
         Y_M = 1.2
@@ -1291,9 +1310,9 @@ class Correction(Scene):
         IMN = atome("Mn", MN_C, r=0.27, fs=18, charge="2+").move_to([EQ[6].get_center()[0], Y_M, 0])
         EAUX = VGroup(*[mol_eau(0.95) for _ in range(4)]).arrange_in_grid(2, 2, buff=0.18).move_to(
             [EQ[8].get_center()[0], Y_M, 0])
-        HP = VGroup(*[h_plus() for _ in range(8)]).arrange_in_grid(2, 4, buff=0.12).move_to(
+        HP = VGroup(*[h_plus() for _ in range(8)]).arrange_in_grid(2, 4, buff=0.07).move_to(
             [EQ[2].get_center()[0], Y_M, 0])
-        ELS = VGroup(*[electron(0.08) for _ in range(5)]).arrange(RIGHT, buff=0.1).move_to(
+        ELS = VGroup(*[electron_(0.12) for _ in range(5)]).arrange(RIGHT, buff=0.1).move_to(
             [EQ[4].get_center()[0], Y_M, 0])
         XG = EQ[0:5].get_center()[0]
         XD_ = EQ[6:9].get_center()[0]
@@ -1434,30 +1453,30 @@ class Correction(Scene):
         LAPS = txm("$\\mathrm{Ox_1}$ réagit avec $\\mathrm{Red_2}$ : ils donnent $\\mathrm{Red_1}$ et $\\mathrm{Ox_2}$",
                    28, WHITE).move_to([0, -2.9, 0])
         self.p(FadeIn(LAPS), rt=0.6)
-        # la méthode en 4 temps
+        # la méthode en 4 temps : étapes en pastilles (même police pour toutes), équations alignées à gauche
         self.at(T["methode"] - 0.3)
         self.vider(rt=0.5)
         TME = tx("La méthode en 4 temps", 38, WHITE, bold=True).move_to(UP * 2.85)
-        ETP = VGroup(tx("1 · Les réactifs", 26, WHITE), tx("2 · Les 2 demi-équations", 26, WHITE),
-                     txm("3 · Autant d'$e^-$ cédés que captés", 26, WHITE, w=3.6),
-                     tx("4 · On additionne", 26, WHITE)).arrange(DOWN, aligned_edge=LEFT, buff=0.55)
-        ETP.move_to([0, 0.75, 0]).align_to([-6.3, 0, 0], LEFT)
-        self.p(FadeIn(TME), FadeIn(ETP), rt=0.6)
+        self.p(FadeIn(TME), rt=0.5)
         self.at(T["t1"])
+        ETP = self.puces(["1 · Réactifs", "2 · Demi-équations", "3 · Autant d'$e^-$ cédés que captés",
+                          "4 · Addition"], 2.75)
+        self.p(FadeOut(TME), FadeIn(ETP), rt=0.5)
         self.activer(ETP, 0)
         self.at(T["t1_ex"])
-        IC_O = atome("Cu", CU_ION, r=0.3, fs=20, charge="2+").move_to([0.6, 1.95, 0])
-        IC_R = atome("Zn", ZN_MET, r=0.3, fs=20).move_to([3.4, 1.95, 0])
-        LIO = tx("oxydant", 24, OX_).next_to(IC_O, RIGHT, buff=0.2)
-        LIR = tx("réducteur", 24, RD_).next_to(IC_R, RIGHT, buff=0.2)
+        IC_O = atome("Cu", CU_ION, r=0.32, fs=22, charge="2+").move_to([-2.4, 1.75, 0])
+        IC_R = atome("Zn", ZN_MET, r=0.32, fs=22).move_to([1.4, 1.75, 0])
+        LIO = tx("oxydant", 26, OX_).next_to(IC_O, RIGHT, buff=0.25)
+        LIR = tx("réducteur", 26, RD_).next_to(IC_R, RIGHT, buff=0.25)
         self.p(FadeIn(IC_O, scale=0.6), FadeIn(LIO), FadeIn(IC_R, scale=0.6), FadeIn(LIR), rt=0.8)
         self.at(T["t2"])
         self.activer(ETP, 1)
-        X_EG = 1.4
+        X_L = -3.6                                   # bord gauche commun des équations
         E1 = eqx(r"\mathrm{Cu^{2+}}", "+", r"2\,e^-", "=", r"\mathrm{Cu}", fs=60, couleurs={0: OX_, 2: EL_, 4: RD_})
-        E1.shift([X_EG - E1[3].get_center()[0], 0.85 - E1[3].get_center()[1], 0])
+        E1.move_to([0, 0.85, 0]).align_to([X_L, 0, 0], LEFT)
         E2 = eqx(r"\mathrm{Zn}", "=", r"\mathrm{Zn^{2+}}", "+", r"2\,e^-", fs=60, couleurs={0: RD_, 2: OX_, 4: EL_})
-        E2.shift([X_EG - E2[1].get_center()[0], 0.0 - E2[1].get_center()[1], 0])
+        E2.move_to([0, 0.1, 0]).align_to([X_L, 0, 0], LEFT)
+        X_LAB = max(E1.get_right()[0], E2.get_right()[0]) + 0.6
         self.at(T["t2_eq"])
         self.p(Write(E1), rt=1.2)
         self.at(T["t2_zn"])
@@ -1465,36 +1484,38 @@ class Correction(Scene):
         self.at(T["t3"])
         self.activer(ETP, 2)
         self.at(T["t3_ici"])
-        LCA = txm("2 $e^-$ captés", 22, WHITE).move_to([0, 0.85, 0]).align_to([4.85, 0, 0], LEFT)
-        LCE = txm("2 $e^-$ cédés", 22, WHITE).move_to([0, 0.0, 0]).align_to([4.85, 0, 0], LEFT)
+        LCA = txm("2 $e^-$ captés", 26, WHITE).move_to([0, 0.85, 0]).align_to([X_LAB, 0, 0], LEFT)
+        LCE = txm("2 $e^-$ cédés", 26, WHITE).move_to([0, 0.1, 0]).align_to([X_LAB, 0, 0], LEFT)
         self.p(FadeIn(LCA), FadeIn(LCE), rt=0.6)
         self.p(Indicate(E1[2], color=EL_, scale_factor=1.2), Indicate(E2[4], color=EL_, scale_factor=1.2), rt=0.9)
         self.at(T["t3_ok"])
-        LOK = tx("2 = 2 : pas besoin de multiplier", 24, WHITE).move_to([X_EG + 0.6, -0.6, 0])
+        LOK = tx("2 = 2 : pas besoin de multiplier", 26, WHITE).move_to([0, -0.42, 0]).align_to([X_L, 0, 0], LEFT)
         self.apparait(LOK, rt=0.5)
         self.at(T["t4"])
         self.activer(ETP, 3)
-        BAR = Line([-1.2, -0.95, 0], [6.3, -0.95, 0], color=GRIS2, stroke_width=2)
+        BAR = Line([X_L - 0.2, -0.85, 0], [X_LAB + 2.4, -0.85, 0], color=GRIS2, stroke_width=2)
         SUM = eqx(r"\mathrm{Cu^{2+}}", "+", r"2\,e^-", "+", r"\mathrm{Zn}", "=", r"\mathrm{Cu}", "+",
-                  r"\mathrm{Zn^{2+}}", "+", r"2\,e^-", fs=52, couleurs={0: OX_, 2: EL_, 4: RD_, 6: RD_, 8: OX_, 10: EL_})
-        SUM.move_to([X_EG + 0.6, -1.5, 0])
-        ajuster(SUM, 7.4)
-        self.p(Create(BAR), FadeOut(LOK), TransformFromCopy(E1[0], SUM[0]), TransformFromCopy(E1[1], SUM[1]), TransformFromCopy(E1[2], SUM[2]),
-               TransformFromCopy(E1[3], SUM[5]), TransformFromCopy(E1[4], SUM[6]), TransformFromCopy(E2[0], SUM[4]),
-               TransformFromCopy(E2[2], SUM[8]), TransformFromCopy(E2[3], SUM[9]), TransformFromCopy(E2[4], SUM[10]),
-               FadeIn(SUM[3]), FadeIn(SUM[7]), rt=1.3)
+                  r"\mathrm{Zn^{2+}}", "+", r"2\,e^-", fs=60, couleurs={0: OX_, 2: EL_, 4: RD_, 6: RD_, 8: OX_, 10: EL_})
+        ajuster(SUM, 9.8)
+        SUM.move_to([0, -1.4, 0]).align_to([X_L, 0, 0], LEFT)
+        self.p(Create(BAR), TransformFromCopy(E1[0], SUM[0]), TransformFromCopy(E1[1], SUM[1]),
+               TransformFromCopy(E1[2], SUM[2]), TransformFromCopy(E1[3], SUM[5]), TransformFromCopy(E1[4], SUM[6]),
+               TransformFromCopy(E2[0], SUM[4]), TransformFromCopy(E2[2], SUM[8]), TransformFromCopy(E2[3], SUM[9]),
+               TransformFromCopy(E2[4], SUM[10]), FadeIn(SUM[3]), FadeIn(SUM[7]), rt=1.3)
         self.at(T["s_elim"])
         self.barrer(SUM[2], SUM[10], rt=0.8)
         self.at(T["res_eq"])
         FIN = eqx(r"\mathrm{Cu^{2+}}", "+", r"\mathrm{Zn}", r"\longrightarrow", r"\mathrm{Cu}", "+", r"\mathrm{Zn^{2+}}",
-                  fs=64, couleurs={0: OX_, 2: RD_, 4: RD_, 6: OX_}).move_to([X_EG + 0.6, -2.5, 0])
+                  fs=64, couleurs={0: OX_, 2: RD_, 4: RD_, 6: OX_})
+        FIN.move_to([0, -2.3, 0]).align_to([X_L, 0, 0], LEFT)
         CFIN = SurroundingRectangle(FIN, color=RES, buff=0.18, corner_radius=0.1, stroke_width=4)
         self.p(Write(FIN), rt=1.2)
         self.p(Create(CFIN), rt=0.6)
         self.eclair(FIN, rt=0.9)
         self.at(T["verif_eq"])
         VER = row(txm("$\\mathrm{Cu}$ : 1 et 1", 24, WHITE), txm("$\\mathrm{Zn}$ : 1 et 1", 24, WHITE),
-                  tx("charges : +2 et +2", 24, WHITE), buff=0.6).next_to(CFIN, DOWN, buff=0.2)
+                  tx("charges : +2 et +2", 24, WHITE), buff=0.6)
+        VER.next_to(CFIN, DOWN, buff=0.18).align_to(CFIN, LEFT)
         OKF = coche(s=0.8).next_to(VER, RIGHT, buff=0.25)
         self.p(FadeIn(VER), rt=0.8)
         self.p(Create(OKF), rt=0.4)
@@ -1504,13 +1525,13 @@ class Correction(Scene):
         self.at(T["diff"])
         TDF = tx("Si les nombres d'électrons diffèrent", 36, WHITE, bold=True).move_to(UP * 2.85)
         self.p(FadeIn(TDF), rt=0.5)
-        G5 = VGroup(*[electron(0.1) for _ in range(5)]).arrange(RIGHT, buff=0.15).move_to([-2.6, 1.75, 0])
-        G1 = electron(0.1).move_to([2.2, 1.75, 0])
+        G5 = VGroup(*[electron_(0.13) for _ in range(5)]).arrange(RIGHT, buff=0.15).move_to([-2.6, 1.75, 0])
+        G1 = electron_(0.13).move_to([2.2, 1.75, 0])
         L5 = tx("captés", 24, SOFT).next_to(G5, DOWN, buff=0.15)
         L1_ = tx("cédé", 24, SOFT).next_to(G1, DOWN, buff=0.15)
         self.at(T["diff"] + 2.6)
         self.p(FadeIn(G5, lag_ratio=0.2), FadeIn(L5), FadeIn(G1), FadeIn(L1_), rt=1.0)
-        G1b = VGroup(*[electron(0.1) for _ in range(5)]).arrange(RIGHT, buff=0.15).move_to([2.6, 1.75, 0])
+        G1b = VGroup(*[electron_(0.13) for _ in range(5)]).arrange(RIGHT, buff=0.15).move_to([2.6, 1.75, 0])
         X5 = mx(r"\times 5", WHITE, 44).next_to(G1b, RIGHT, buff=0.3)
         self.at(T["diff"] + 4.6)
         self.p(FadeIn(X5), *[TransformFromCopy(G1, g) for g in G1b], FadeOut(G1), L1_.animate.next_to(G1b, DOWN, buff=0.15),
@@ -1519,11 +1540,12 @@ class Correction(Scene):
         self.p(FadeIn(EGAL), rt=0.4)
         self.at(T["general"])
         H1 = eqx(r"\mathrm{Ox_1}", "+", r"n_1\,e^-", "=", r"\mathrm{Red_1}", fs=56, couleurs={0: OX_, 2: EL_, 4: RD_})
-        H1.shift([-0.6 - H1[3].get_center()[0], 0.45 - H1[3].get_center()[1], 0])
+        H1.move_to([0, 0.45, 0]).align_to([-4.2, 0, 0], LEFT)
         H2 = eqx(r"\mathrm{Red_2}", "=", r"\mathrm{Ox_2}", "+", r"n_2\,e^-", fs=56, couleurs={0: RD_, 2: OX_, 4: EL_})
-        H2.shift([-0.6 - H2[1].get_center()[0], -0.4 - H2[1].get_center()[1], 0])
-        M1 = mx(r"(\times\, n_2)", SOFT, 44).move_to([3.6, 0.45, 0])
-        M2 = mx(r"(\times\, n_1)", SOFT, 44).move_to([3.6, -0.4, 0])
+        H2.move_to([0, -0.4, 0]).align_to([-4.2, 0, 0], LEFT)
+        X_M = max(H1.get_right()[0], H2.get_right()[0]) + 0.8
+        M1 = mx(r"(\times\, n_2)", SOFT, 44).move_to([0, 0.45, 0]).align_to([X_M, 0, 0], LEFT)
+        M2 = mx(r"(\times\, n_1)", SOFT, 44).move_to([0, -0.4, 0]).align_to([X_M, 0, 0], LEFT)
         self.p(Write(H1), rt=1.0)
         self.at(T["general"] + 4.2)
         self.designer(H1[2], EL_, rt=0.8)
@@ -1627,16 +1649,16 @@ class Correction(Scene):
         TRE_ = tx("À retenir", 44, WHITE, bold=True).move_to(UP * 2.85)
         self.p(FadeIn(TRE_), rt=0.4)
         X_IC, X_TX = -5.7, -4.9
-        i1 = atome("Cu", CU_ION, r=0.22, fs=16, charge="2+")
-        ICO1 = VGroup(electron(0.07).next_to(i1, LEFT, buff=0.12), i1)
+        i1 = atome("Cu", CU_ION, r=0.26, fs=18, charge="2+")
+        ICO1 = VGroup(electron_(0.12).next_to(i1, LEFT, buff=0.12), i1)
         a2 = atome("Zn", ZN_MET, r=0.2, fs=15)
         ICO2 = VGroup(a2, Arrow(a2.get_right(), a2.get_right() + RIGHT * 0.45, buff=0.05, color=WHITE, stroke_width=2,
                                 max_tip_length_to_length_ratio=0.35),
-                      atome("Zn", ZN_MET, r=0.2, fs=15, charge="2+").next_to(a2, RIGHT, buff=0.55))
-        ICO3 = VGroup(atome("Cu", CU_ION, r=0.2, fs=15, charge="2+"), mx(r"\rightleftharpoons", WHITE, 36),
+                      atome("Zn", ZN_MET, r=0.24, fs=18, charge="2+").next_to(a2, RIGHT, buff=0.55))
+        ICO3 = VGroup(atome("Cu", CU_ION, r=0.24, fs=18, charge="2+"), mx(r"\rightleftharpoons", WHITE, 36),
                       atome("Cu", CU_MET, r=0.2, fs=15)).arrange(RIGHT, buff=0.12)
         ICO4 = mol_mno4(0.6)
-        e5 = electron(0.1)
+        e5 = electron_(0.13)
         ICO5 = VGroup(e5, Cross(e5, stroke_color=DANGER, stroke_width=4).scale(2.4))
         ICO6 = coche(s=1.4)
         R1 = MarkupText('Un <span fgcolor="%s">oxydant</span> capte des électrons, un <span fgcolor="%s">réducteur</span>'
