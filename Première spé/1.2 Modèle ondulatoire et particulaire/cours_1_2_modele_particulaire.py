@@ -272,13 +272,13 @@ def phrase(items, fs=30, w=LARGEUR):
 
 def onde(x0, x1, y, A, lam, phi=0.0, c=LUM, sw=4, xr=None, n=None):
     xr = x0 if xr is None else xr
-    n = n or max(24, int(abs(x1 - x0) * 28))
+    n = n or max(16, int(abs(x1 - x0) * 14))
     pts = []
     for i in range(n + 1):
         x = x0 + (x1 - x0) * i / n
         pts.append([x, y + A * math.sin(2 * PI * (x - xr) / lam - phi), 0])
     m = VMobject(stroke_color=c, stroke_width=sw)
-    m.set_points_as_corners(pts)
+    m.set_points_smoothly(pts)
     return m
 
 
@@ -296,7 +296,7 @@ def photon(a, b, c=LUM, lam=0.35, A=0.16, sw=3):
         env = math.exp(-((s - L * 0.45) / (L * 0.3)) ** 2)
         pts.append(a + u * s + nr * A * env * math.sin(2 * PI * s / lam))
     w = VMobject(stroke_color=c, stroke_width=sw)
-    w.set_points_as_corners(pts)
+    w.set_points_smoothly(pts)
     tip = Arrow(b - u * 0.32, b + u * 0.04, buff=0, color=c, stroke_width=sw, tip_length=0.15,
                 max_tip_length_to_length_ratio=0.6, max_stroke_width_to_length_ratio=50)
     return VGroup(w, tip)
@@ -492,6 +492,14 @@ class Correction(Scene):
         self.p(Create(box), FadeIn(lab), FadeIn(t, shift=UP * 0.15), rt=rt)
         return VGroup(g, lab)
 
+    def conclusion(self, s, rt=1.0, fs=24):
+        """Vidéos de cours et bilans : phrase de conclusion en blanc, sans cadre ni étiquette « Phrase réponse »
+        (l'étiquette « Phrase réponse » est réservée aux corrections d'exercices)."""
+        t = txm(s, fs, WHITE, w=12.4) if "$" in s else tx(s, fs, WHITE, w=12.4)
+        t.to_edge(DOWN, buff=0.55)
+        self.p(FadeIn(t, shift=UP * 0.15), rt=rt)
+        return t
+
     # ---------------- Gestes inspirés de 3Blue1Brown ----------------
     def vol(self, source, cible, *extra, arc=-60 * DEGREES, rt=1.0):
         """Une copie de la source « vole » en arc jusqu'à la cible."""
@@ -510,20 +518,24 @@ class Correction(Scene):
             fam.update(id(x) for x in t.get_family())
         return id(m) in fam
 
+    def _morceaux(self, m):
+        """Les morceaux de m réellement présents à l'écran (m lui-même s'il y est en entier).
+        Animer un groupe formé pour l'occasion l'ajouterait à la scène en retirant ses morceaux de leurs groupes :
+        ils disparaîtraient ensuite (paliers d'un diagramme, graduations…)."""
+        if self._dans_scene(m):
+            return [m]
+        out = []
+        for s_ in m.submobjects:
+            out += self._morceaux(s_)
+        return out
+
     def designer(self, m, c=ABSO, echelle=1.1, rt=1.0):
-        """« On parle de lui » : m grossit un instant (×1,1) en jaune puis revient.
-        Un groupe formé pour l'occasion est retiré ensuite (pas d'objet fantôme)."""
-        avant = self._dans_scene(m)
-        self.p(Indicate(m, scale_factor=echelle, color=c), rt=rt)
-        if not avant:
-            self.remove(m)
+        """« On parle de lui » : m grossit un instant (×1,1) en jaune puis revient."""
+        self.p(*[Indicate(x, scale_factor=echelle, color=c) for x in self._morceaux(m)], rt=rt)
 
     def grossir(self, m, *extra, f=1.25, rt=0.8):
         """Un dessin grossit un instant puis revient, en gardant ses couleurs."""
-        avant = self._dans_scene(m)
-        self.p(m.animate(rate_func=there_and_back).scale(f), *extra, rt=rt)
-        if not avant:
-            self.remove(m)
+        self.p(*[x.animate(rate_func=there_and_back).scale(f) for x in self._morceaux(m)], *extra, rt=rt)
 
     def sortir(self, *mobs, rt=0.6, extra=()):
         """Fait disparaître des objets, y compris ceux dont les morceaux ont été ajoutés un à un
@@ -837,7 +849,7 @@ class Correction(Scene):
         AN = eq(r"\Delta E", "=", val(r"6{,}63\times10^{-34}", (r"\mathrm{J}", r"\cdot", r"\mathrm{s}"), WHITE, 42),
                 r"\times", val(r"4{,}74\times10^{14}", r"\mathrm{Hz}", WHITE, 42), fs=fsc)
         RR = eq(r"\Delta E", "=", val(r"3{,}14\times10^{-19}", r"\mathrm{J}", RES, fsc), fs=fsc)
-        page = VGroup(E, AN, RR).arrange(DOWN, aligned_edge=LEFT, buff=0.85)
+        page = VGroup(E, AN, RR).arrange(DOWN, aligned_edge=LEFT, buff=0.95)
         self.caser(page, top=1.7, x=2.75, w=7.4)
         self.at(T["litt"])
         self.p(Write(E), rt=1.0)
@@ -855,7 +867,7 @@ class Correction(Scene):
         self.p(Write(RR), rt=1.0)
         self.eclair(RR[2], RES)
         self.at(T["phrase"])
-        rep1 = self.reponse(r"Un photon de ce laser transporte une énergie $\Delta E = 3{,}14\times10^{-19}\ \mathrm{J}$.")
+        rep1 = self.conclusion(r"Un photon de ce laser transporte une énergie $\Delta E = 3{,}14\times10^{-19}\ \mathrm{J}$.")
 
         # Conversion en électronvolts
         self.at(T["minuscule"])
@@ -888,7 +900,7 @@ class Correction(Scene):
         self.p(Write(K3), rt=0.9)
         self.eclair(K3[2], RES)
         self.at(T["phrase_ev"])
-        rep2 = self.reponse(r"Un photon de ce laser rouge transporte une énergie $\Delta E = 1{,}96\ \mathrm{eV}$.")
+        rep2 = self.conclusion(r"Un photon de ce laser rouge transporte une énergie $\Delta E = 1{,}96\ \mathrm{eV}$.")
 
         # Pourquoi certaines radiations sont dangereuses
         self.at(T["danger"] - 0.45)
@@ -979,14 +991,18 @@ class Correction(Scene):
         q2 = tx("seulement certaines valeurs bien précises", 28).next_to(q1, DOWN, buff=0.3)
         self.p(FadeIn(q2), rt=0.6)
         self.at(T["escalier"])
-        marches = VGroup()
+        ex0, ey0, ew, eh = -6.2, -2.4, 0.8, 0.5
+        pts_e = [[ex0, ey0, 0]]
         for k in range(5):
-            marches.add(Rectangle(width=0.8, height=0.4 * (k + 1), stroke_color=SOFT, stroke_width=2, fill_color=GRIS,
-                                  fill_opacity=1).move_to([-5.6 + 0.8 * k, -2.4 + 0.2 * (k + 1), 0]))
-        bille = Circle(radius=0.16, stroke_width=0, fill_color=LUM, fill_opacity=1).move_to([-4.8, -2.4 + 0.8 + 0.16, 0])
+            pts_e += [[ex0 + ew * k, ey0 + eh * (k + 1), 0], [ex0 + ew * (k + 1), ey0 + eh * (k + 1), 0]]
+        pts_e += [[ex0 + ew * 5, ey0, 0]]
+        marches = Polygon(*pts_e, stroke_color=SOFT, stroke_width=2.5, fill_color=GRIS, fill_opacity=1)
+        bille = Circle(radius=0.15, stroke_width=0, fill_color=LUM, fill_opacity=1).move_to([ex0 + ew * 1.5, ey0 + eh * 2 + 0.15, 0])
         self.p(FadeIn(marches), FadeIn(bille), rt=0.8)
         self.at(T["jamais"])
-        fant = Circle(radius=0.16, stroke_color=LUM, stroke_width=2, fill_opacity=0).move_to([-3.6, -2.4 + 1.0 + 0.2, 0])
+        # bille « entre deux marches » : à mi-hauteur entre la 3e et la 4e marche, impossible
+        fant = Circle(radius=0.15, stroke_color=LUM, stroke_width=2, fill_color=LUM, fill_opacity=0.25).move_to(
+            [ex0 + ew * 2.5, ey0 + eh * 3.5, 0])
         croix = VGroup(Line(fant.get_corner(UL), fant.get_corner(DR), color=ROUGE_X, stroke_width=4),
                        Line(fant.get_corner(UR), fant.get_corner(DL), color=ROUGE_X, stroke_width=4))
         self.p(FadeIn(fant), Create(croix), rt=0.6)
@@ -1021,6 +1037,7 @@ class Correction(Scene):
         self.at(T["resserrent"])
         self.designer(VGroup(tr[3], tr[4], D["hauts"]), rt=1.0)
         self.at(T["negatives"])
+        self.sortir(lab_n, lab_d, lab_h, rt=0.4)
         lab_0 = tx("électron arraché à l'atome", 22, SOFT).next_to(D["zero"], RIGHT, buff=0.2)
         self.p(FadeIn(lab_0), rt=0.5)
         self.at(T["arrache"])
@@ -1043,7 +1060,7 @@ class Correction(Scene):
         #  5. ÉMISSION DE LUMIÈRE
         # =============================================================
         self.at(T["relier"] - 0.4)
-        self.sortir(lab_n, lab_d, lab_h, ret, lab_f, bEx, lab_ex, lab_0, rt=0.4)
+        self.sortir(ret, lab_f, bEx, lab_ex, lab_0, rt=0.4)
         self.set_q("5 · Émission de lumière")
         self.at(T["transition"])
         tt = phrase(["Passage d'un niveau à un autre : une ", "transition"], 28).move_to([2.4, 2.2, 0])
@@ -1121,15 +1138,15 @@ class Correction(Scene):
         # ---- Calcul de la longueur d'onde émise (E₃ → E₂) ----
         self.at(T["calcul"] - 0.4)
         self.sortir(fa, fl1, fl2, phE, lab_ph, rt=0.4)
-        qc = tx("Longueur d'onde émise lors de la transition", 26).move_to([2.4, 2.45, 0])
-        qc2 = mx(r"E_3 \rightarrow E_2", WHITE, 40).next_to(qc, DOWN, buff=0.12)
-        self.p(FadeIn(qc), FadeIn(qc2), rt=0.7)
+        qc = phrase(["Longueur d'onde émise lors de la transition ", (r"E_3 \rightarrow E_2", WHITE)], 24).move_to([2.6, 2.45, 0])
+        qc2 = VGroup()
+        self.p(FadeIn(qc), rt=0.7)
         fsc = 44
         E1_ = eq(r"\Delta E", "=", mx(r"|E_2 - E_3|", WHITE, fsc), fs=fsc)
         AN1 = eq(r"\Delta E", "=", mx(r"|", WHITE, fsc), val(r"{-}3{,}39", r"\mathrm{eV}", WHITE, fsc), mx("-", WHITE, fsc),
                  mx("(", WHITE, fsc), val(r"{-}1{,}51", r"\mathrm{eV}", WHITE, fsc), mx(")", WHITE, fsc), mx(r"|", WHITE, fsc), fs=fsc, buff=0.1)
         R1 = eq(r"\Delta E", "=", mx(r"|{-}1{,}88\ \mathrm{eV}|", WHITE, fsc), "=", val(r"1{,}88", r"\mathrm{eV}", RES, fsc), fs=fsc)
-        pageA = VGroup(E1_, AN1, R1).arrange(DOWN, aligned_edge=LEFT, buff=0.7)
+        pageA = VGroup(E1_, AN1, R1).arrange(DOWN, aligned_edge=LEFT, buff=0.95)
         self.caser(pageA, top=1.25, x=2.6, w=7.6)
         self.at(T["litt1"])
         self.p(Write(E1_), rt=0.9)
@@ -1176,7 +1193,7 @@ class Correction(Scene):
         cadC = SurroundingRectangle(donC, color=SOFT, buff=0.18, corner_radius=0.12, stroke_width=1.5)
         gC = VGroup(cadC, donC)
         ajuster(gC, 7.8)
-        gC.move_to([2.6, 1.55, 0])
+        gC.move_to([2.6, 1.75, 0])
         self.p(Create(cadC), FadeIn(dH_c), FadeIn(dC_c), ReplacementTransform(J2[5], dE_c[2]), FadeIn(dE_c[0]), FadeIn(dE_c[1]), rt=0.8)
         fsl = 44
         E2_ = eq(r"\lambda", "=", fr(eq("h", r"\times", "c", fs=fsl), r"\Delta E", fsl), fs=fsl)
@@ -1187,7 +1204,7 @@ class Correction(Scene):
                 val(r"661\times10^{-9}", r"\mathrm{m}", WHITE, fsl), "=", val("661", r"\mathrm{nm}", RES, fsl), fs=fsl)
         pageC = VGroup(E2_, AN2, R2).arrange(DOWN, aligned_edge=LEFT, buff=0.9)
         R2.shift(UP * 0.4)
-        self.caser(pageC, top=0.75, x=2.6, w=7.6)
+        self.caser(pageC, top=0.6, x=2.6, w=7.6)
         self.at(T["litt2"])
         self.p(Write(E2_), rt=0.8)
         cad2 = self.encadre(E2_, rt=0.8)
@@ -1206,7 +1223,7 @@ class Correction(Scene):
         self.p(Write(R2[3]), Write(R2[4]), Write(R2[5]), Write(R2[6]), rt=1.0)
         self.eclair(R2[6], RES)
         self.at(T["phrase_l"])
-        rep3 = self.reponse(r"Lors de la transition $E_3 \rightarrow E_2$, l'hydrogène émet une radiation rouge de longueur d'onde $\lambda = 661\ \mathrm{nm}$.")
+        rep3 = self.conclusion(r"Lors de la transition $E_3 \rightarrow E_2$, l'hydrogène émet une radiation rouge de longueur d'onde $\lambda = 661\ \mathrm{nm}$.")
         self.at(T["mesure"])
         mes = tx("valeur mesurée : 656 nm (écart dû aux arrondis)", 22, SOFT).next_to(R2, DOWN, buff=0.18).align_to(R2, LEFT)
         self.p(FadeIn(mes), rt=0.6)
@@ -1366,7 +1383,8 @@ class Correction(Scene):
         L3 = tx("L'énergie d'un atome est quantifiée : niveaux d'énergie", fr_)
         B3 = VGroup(L3)
         L4a = tx("Descendre d'un niveau : émission d'un photon ; monter : absorption", fr_)
-        L4b = phrase([(r"\Delta E", ENER), (r"= |E_2 - E_1|", WHITE), "     ", (r"\lambda", LCOL), (r"= \dfrac{h\times c}{\Delta E}", WHITE)], fr_)
+        L4b = row(phrase([(r"\Delta E", ENER), (r"= |E_2 - E_1|", WHITE)], fr_),
+                  phrase([(r"\lambda", LCOL), (r"= \dfrac{h\times c}{\Delta E}", WHITE)], fr_), buff=1.0)
         B4 = VGroup(L4a, L4b).arrange(DOWN, aligned_edge=LEFT, buff=0.15)
         blocs = VGroup(B1, B2, B3, B4).arrange(DOWN, aligned_edge=LEFT, buff=0.5)
         self.caser(blocs, top=2.85, x=0, w=10.6)
@@ -1395,7 +1413,7 @@ class Correction(Scene):
         self.p(FadeIn(ic4), FadeIn(L4a), rt=0.8)
         self.at(T["r_dE"])
         self.p(FadeIn(L4b), rt=0.8)
-        self.eclair(L4b[0:2], rt=1.0)
+        self.eclair(L4b[0], rt=1.0)
         self.at(T["r_lambda"])
-        self.eclair(L4b[3:5], rt=1.0)
+        self.eclair(L4b[1], rt=1.0)
         self.at(FIN_VIDEO)
