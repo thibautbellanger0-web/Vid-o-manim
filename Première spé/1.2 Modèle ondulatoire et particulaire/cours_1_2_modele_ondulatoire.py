@@ -576,20 +576,24 @@ class Correction(Scene):
             fam.update(id(x) for x in t.get_family())
         return id(m) in fam
 
+    def _morceaux(self, m):
+        """Les morceaux de m réellement présents à l'écran (m lui-même s'il y est en entier).
+        Animer un groupe formé pour l'occasion l'ajouterait à la scène en retirant ses morceaux de leurs groupes :
+        ils disparaîtraient ensuite (paliers d'un diagramme, graduations…)."""
+        if self._dans_scene(m):
+            return [m]
+        out = []
+        for s_ in m.submobjects:
+            out += self._morceaux(s_)
+        return out
+
     def designer(self, m, c=ABSO, echelle=1.1, rt=1.0):
-        """« On parle de lui » : m grossit un instant (×1,1) en jaune puis revient.
-        Un groupe formé pour l'occasion est retiré ensuite (pas d'objet fantôme)."""
-        avant = self._dans_scene(m)
-        self.p(Indicate(m, scale_factor=echelle, color=c), rt=rt)
-        if not avant:
-            self.remove(m)
+        """« On parle de lui » : m grossit un instant (×1,1) en jaune puis revient."""
+        self.p(*[Indicate(x, scale_factor=echelle, color=c) for x in self._morceaux(m)], rt=rt)
 
     def grossir(self, m, *extra, f=1.25, rt=0.8):
         """Un dessin grossit un instant puis revient, en gardant ses couleurs."""
-        avant = self._dans_scene(m)
-        self.p(m.animate(rate_func=there_and_back).scale(f), *extra, rt=rt)
-        if not avant:
-            self.remove(m)
+        self.p(*[x.animate(rate_func=there_and_back).scale(f) for x in self._morceaux(m)], *extra, rt=rt)
 
     def sortir(self, *mobs, rt=0.6, extra=()):
         """Fait disparaître des objets, y compris ceux dont les morceaux ont été ajoutés un à un
