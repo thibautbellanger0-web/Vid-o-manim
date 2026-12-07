@@ -280,13 +280,13 @@ def phrase(items, fs=30, w=LARGEUR):
 def onde(x0, x1, y, A, lam, phi=0.0, c=LUM, sw=4, xr=None, n=None):
     """Onde sinusoïdale y = A sin(2π(x − xr)/λ − φ) tracée de x0 à x1 (φ croissant : l'onde avance vers la droite)."""
     xr = x0 if xr is None else xr
-    n = n or max(24, int(abs(x1 - x0) * 28))
+    n = n or max(16, int(abs(x1 - x0) * 14))
     pts = []
     for i in range(n + 1):
         x = x0 + (x1 - x0) * i / n
         pts.append([x, y + A * math.sin(2 * PI * (x - xr) / lam - phi), 0])
     m = VMobject(stroke_color=c, stroke_width=sw)
-    m.set_points_as_corners(pts)
+    m.set_points_smoothly(pts)
     return m
 
 
@@ -434,14 +434,23 @@ def laser_icone():
     return VGroup(corps, nez)
 
 
-def photo_mer(w=5.2, h=3.2, n=6, sw=5):
-    """Photo de la mer prise d'avion : crêtes des vagues parallèles et régulièrement espacées."""
-    cadre = Rectangle(width=w, height=h, stroke_color=WHITE, stroke_width=3, fill_color=MER, fill_opacity=0.45)
+def photo_mer(w=5.2, h=3.2, n=6, sw=4):
+    """Photo de la mer prise d'avion : crêtes des vagues légèrement ondulées, parallèles et régulièrement espacées,
+    chacune suivie d'une bande d'écume plus claire. Renvoie (VGroup(cadre, crêtes, écume), pas, abscisse(i, y))."""
+    cadre = Rectangle(width=w, height=h, stroke_color=WHITE, stroke_width=3, fill_color="#2F6FA3", fill_opacity=0.9)
     pas = w / (n + 0.5)
-    cretes = VGroup(*[Line([-w / 2 + pas * (i + 0.75) - 0.18, -h / 2 + 0.15, 0],
-                           [-w / 2 + pas * (i + 0.75) + 0.18, h / 2 - 0.15, 0], color="#CFE8FF", stroke_width=sw)
-                      for i in range(n)])
-    return VGroup(cadre, cretes), pas
+    ond = lambda y: 0.09 * math.sin(2 * PI * y / (h * 0.55))
+    absc = lambda i, y: -w / 2 + pas * (i + 0.6) + ond(y)       # abscisse de la crête i à la hauteur y (repère de la photo)
+    cretes, ecume = VGroup(), VGroup()
+    for i in range(n):
+        ys = [-h / 2 + 0.1 + (h - 0.2) * k / 30 for k in range(31)]
+        pts = [[absc(i, y), y, 0] for y in ys]
+        c_ = VMobject(stroke_color="#E8F4FF", stroke_width=sw)
+        c_.set_points_smoothly(pts)
+        cretes.add(c_)
+        ecume.add(Polygon(*pts, *[[p[0] + 0.32, p[1], 0] for p in reversed(pts)], stroke_width=0,
+                          fill_color="#7FB8E6", fill_opacity=0.45))
+    return VGroup(cadre, cretes, ecume), pas, absc
 
 
 def icone_bouchon(s=1.0):
@@ -452,8 +461,8 @@ def icone_bouchon(s=1.0):
 
 
 def icone_photo(s=1.0):
-    g, _ = photo_mer(1.4 * s, 0.9 * s, n=4, sw=3)
-    return g
+    g, _, _ = photo_mer(1.4 * s, 0.9 * s, n=4, sw=2.5)
+    return VGroup(g[0], g[2], g[1])
 
 
 class Correction(Scene):
@@ -540,6 +549,14 @@ class Correction(Scene):
         lab = etiquette("Phrase réponse", RES).next_to(box, UP, buff=0.06).align_to(box, LEFT)
         self.p(Create(box), FadeIn(lab), FadeIn(t, shift=UP * 0.15), rt=rt)
         return VGroup(g, lab)
+
+    def conclusion(self, s, rt=1.0, fs=24):
+        """Vidéos de cours et bilans : phrase de conclusion en blanc, sans cadre ni étiquette « Phrase réponse »
+        (l'étiquette « Phrase réponse » est réservée aux corrections d'exercices)."""
+        t = txm(s, fs, WHITE, w=12.4) if "$" in s else tx(s, fs, WHITE, w=12.4)
+        t.to_edge(DOWN, buff=0.55)
+        self.p(FadeIn(t, shift=UP * 0.15), rt=rt)
+        return t
 
     # ---------------- Gestes inspirés de 3Blue1Brown ----------------
     def vol(self, source, cible, *extra, arc=-60 * DEGREES, rt=1.0):
@@ -920,18 +937,19 @@ class Correction(Scene):
         self.p(FadeIn(l3), rt=0.7)
 
         self.at(T["avion"])
-        photo, pas = photo_mer()
-        photo.move_to([-3.7, 0.2, 0])
+        photo, pas, absc = photo_mer()
+        cx_, cy_ = -3.7, 0.2
+        photo.move_to([cx_, cy_, 0])
         lab_av = tx("photo prise d'avion", 24, SOFT).next_to(photo, DOWN, buff=0.15)
         flash = photo[0].copy().set_fill(WHITE, opacity=0.85).set_stroke(width=0)
-        self.p(FadeIn(photo[0]), LaggedStart(*[Create(l) for l in photo[1]], lag_ratio=0.15), FadeIn(lab_av), rt=1.2)
+        self.p(FadeIn(photo[0]), FadeIn(photo[2]), LaggedStart(*[Create(l) for l in photo[1]], lag_ratio=0.15), FadeIn(lab_av), rt=1.2)
         self.p(FadeIn(flash), rt=0.12)
         self.p(FadeOut(flash), rt=0.5)
 
         self.at(T["alignees"])
-        ecarts = VGroup(*[DoubleArrow(photo[1][i].get_center() + LEFT * 0.0 + DOWN * 0.9,
-                                      photo[1][i + 1].get_center() + DOWN * 0.9, buff=0.06, color=WHITE,
-                                      stroke_width=2.5, tip_length=0.12) for i in range(3)])
+        ya = -0.95                      # hauteur des flèches, dans le repère de la photo
+        ecarts = VGroup(*[DoubleArrow([cx_ + absc(i, ya), cy_ + ya, 0], [cx_ + absc(i + 1, ya), cy_ + ya, 0], buff=0.05,
+                                      color=WHITE, stroke_width=3, tip_length=0.12) for i in range(3)])
         self.p(LaggedStart(*[GrowFromCenter(e) for e in ecarts], lag_ratio=0.3), rt=1.2)
 
         self.at(T["pareil"])
@@ -1164,7 +1182,7 @@ class Correction(Scene):
         AN = eq(r"\nu", "=", frac(val(r"3{,}00\times10^{8}", (r"\mathrm{m}", r"\cdot", r"\mathrm{s^{-1}}"), WHITE, 44),
                                   val(r"633\times10^{-9}", r"\mathrm{m}", WHITE, 44)), fs=fsc)
         RR = eq(r"\nu", "=", val(r"4{,}74\times10^{14}", r"\mathrm{Hz}", RES, fsc), fs=fsc)
-        page = VGroup(E, AN, RR).arrange(DOWN, aligned_edge=LEFT, buff=0.75)
+        page = VGroup(E, AN, RR).arrange(DOWN, aligned_edge=LEFT, buff=0.95)
         self.caser(page, top=1.95, x=2.1, w=8.2)
         R0.move_to(E, aligned_edge=LEFT)
         C1 = eq(r"\lambda", "=", val(r"633\times", (r"1\,\mathrm{nm}",), WHITE, 46), fs=46).move_to(AN, aligned_edge=LEFT)
@@ -1204,7 +1222,7 @@ class Correction(Scene):
         self.eclair(RR[2], RES)
 
         self.at(T["phrase"])
-        rep5 = self.reponse(r"La radiation du laser rouge a une fréquence $\nu = 4{,}74\times10^{14}\ \mathrm{Hz}$.")
+        rep5 = self.conclusion(r"La radiation du laser rouge a une fréquence $\nu = 4{,}74\times10^{14}\ \mathrm{Hz}$.")
         self.at(T["oscille"])
         osc = VGroup(tx("soit environ 474 000 milliards", 22), tx("d'oscillations par seconde", 22)).arrange(DOWN, aligned_edge=LEFT, buff=0.12)
         osc.next_to(donnees, DOWN, buff=0.3).align_to(donnees, LEFT)
@@ -1222,17 +1240,17 @@ class Correction(Scene):
         self.p(FadeIn(h6), rt=0.7)
         self.designer(h6[1], rt=0.8)
 
-        bx0, bx1 = -4.6, 5.2
+        bx0, bx1 = -5.6, 5.3
         xl6 = lambda l: bx0 + (l - 400) / 400 * (bx1 - bx0)
         self.at(T["oeil"])
-        oe = oeil(0.8).move_to([-4.0, 1.95, 0])
+        oe = oeil(0.8).move_to([-4.6, 1.95, 0])
         dv = tx("domaine du visible", 26).next_to(oe, RIGHT, buff=0.3)
         band6 = bande_visible(bx0, bx1, 0.9, 0.75)
         axL, numL = axe_nm(bx0, bx1, 0.3)
         self.p(FadeIn(oe), FadeIn(dv), FadeIn(band6), FadeIn(axL), rt=1.2)
 
         noms6 = {}
-        for nom, l in [("violet", 415), ("bleu", 465), ("vert", 525), ("jaune", 578), ("orange", 618), ("rouge", 715)]:
+        for nom, l in [("violet", 415), ("bleu", 465), ("vert", 525), ("jaune", 575), ("orange", 623), ("rouge", 715)]:
             noms6[nom] = tx(nom, 22).move_to([xl6(l), 1.5, 0])
         self.at(T["violet"])
         self.p(FadeIn(noms6["violet"]), rt=0.4)
@@ -1247,6 +1265,7 @@ class Correction(Scene):
         axN, numN = axe_nm(bx0, bx1, -0.75, sens=-1,
                            nombres={400: r"7{,}5", 500: r"6{,}0", 600: r"5{,}0", 700: r"4{,}3", 800: r"3{,}75"},
                            lab=r"\nu\ (10^{14}\,\mathrm{Hz})", lab_c=TEMPS)
+        axN[3].move_to([-6.6, -0.42, 0], aligned_edge=LEFT)      # nom de l'échelle des fréquences, au-dessus de sa flèche
         self.p(FadeIn(axN), rt=1.0)
         self.at(T["f_violet"])
         self.designer(numN[400], rt=0.9)
@@ -1405,7 +1424,8 @@ class Correction(Scene):
         AN7 = eq(r"\lambda", "=", frac(val(r"3{,}00\times10^{8}", (r"\mathrm{m}", r"\cdot", r"\mathrm{s^{-1}}"), WHITE, 42),
                                        val(r"3{,}00\times10^{18}", r"\mathrm{Hz}", WHITE, 42)), fs=fsc)
         RR7 = eq(r"\lambda", "=", val(r"1{,}00\times10^{-10}", r"\mathrm{m}", RES, fsc), fs=fsc)
-        page7 = VGroup(E7, AN7, RR7).arrange(DOWN, aligned_edge=LEFT, buff=0.6)
+        page7 = VGroup(E7, AN7, RR7).arrange(DOWN, aligned_edge=LEFT, buff=0.95)
+        RR7.shift(UP * 0.35)
         self.caser(page7, top=0.85, x=2.2, w=8.0)
         self.at(T["litt2"])
         self.p(Write(E7), rt=0.9)
@@ -1433,7 +1453,7 @@ class Correction(Scene):
         self.at(T["dom_x"])
         self.designer(inf7["blocs"]["X"], rt=1.0)
         self.at(T["phrase2"])
-        rep7 = self.reponse("Cet appareil émet des rayons X.")
+        rep7 = self.conclusion("Cet appareil émet des rayons X.")
 
         self.at(T["wifi"])
         self.sortir(E7, cadre7, AN7, tag7, traits7, note7, RR7, rep7, don7, dC7, dN, quest7, pt10, rt=0.6)
