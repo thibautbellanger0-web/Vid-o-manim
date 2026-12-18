@@ -5,13 +5,13 @@ import numpy as np
 # =====================================================================
 #  Prépa (MPSI / PCSI) · Optique géométrique · La lunette astronomique
 #  Vidéo autonome sous-titrée (≤ 5 min), construite à partir de boite_a_outils_manim.py.
-#  1. Pourquoi un objet « paraît gros » : l'angle et l'image sur la rétine
-#  2. Rappel : lentille mince convergente (rayons particuliers, faisceau parallèle incliné)
+#  1. Voir « gros », c'est voir sous un grand angle (œil, rétine, diamètre apparent)
+#  2. Un objet à l'infini : d'où viennent les rayons (A sur l'axe, B hors de l'axe)
 #  3. L'objectif : image intermédiaire A1B1 dans le plan focal image
 #  4. L'oculaire : système afocal (F'1 = F2), faisceaux émergents parallèles, angle α'
 #  5. Grossissement G = α'/α = −f'1/f'2
-#  6. Construction d'un rayon quelconque (foyer secondaire)
-#  7. Cercle oculaire
+#  6. Cercle oculaire
+#  7. Retour au premier schéma : l'œil à l'œil nu (α) et derrière la lunette (α')
 #  8. Vue en 3D des faisceaux
 #  9. Lunette de Galilée
 #  10. À retenir
@@ -110,6 +110,16 @@ def point_foyer(x, y0, nom, dessous=True, c=SOFT):
     return VGroup(d, t)
 
 
+def oeil(xo, yo, R):
+    """Œil schématique : [0] globe, [1] cristallin, [2] rétine. Renvoie (dessin, x du cristallin, x de la rétine)."""
+    xP = xo - 0.85 * R
+    globe = Circle(radius=R, stroke_color=LENT, stroke_width=3).move_to([xo, yo, 0])
+    crist = Ellipse(width=0.2 * R, height=0.65 * R, stroke_color=LENT, stroke_width=2.5, fill_color=LENT,
+                    fill_opacity=0.15).move_to([xP, yo, 0])
+    retine = Arc(radius=R, start_angle=-0.95, angle=1.9, arc_center=[xo, yo, 0], color="#C0392B", stroke_width=6)
+    return VGroup(globe, crist, retine), xP, xo + R
+
+
 # =====================================================================
 class Lunette(Scene):
     # ---------------- horloge ----------------
@@ -192,95 +202,125 @@ class Lunette(Scene):
         self.p(FadeOut(TT), FadeIn(self.hdr_ex), rt=0.6)
 
         # -------------------------------------------------------------
-        #  1. POURQUOI UN OBJET PARAÎT GROS : L'ANGLE
+        #  1. VOIR « GROS », C'EST VOIR SOUS UN GRAND ANGLE
         # -------------------------------------------------------------
         self.set_q("1 · Voir « gros », c'est voir sous un grand angle")
-        xo, R = 3.6, 1.15                          # centre de l'œil, rayon
-        xP = xo - 0.85 * R                         # cristallin
-        xr = xo + R                                # rétine (fond de l'œil)
-        globe = Circle(radius=R, stroke_color=LENT, stroke_width=3).move_to([xo, Y, 0])
-        crist = Ellipse(width=0.22, height=0.75, stroke_color=LENT, stroke_width=2.5,
-                        fill_color=LENT, fill_opacity=0.15).move_to([xP, Y, 0])
-        retine = Arc(radius=R, start_angle=-0.55, angle=1.1, arc_center=[xo, Y, 0], color="#C0392B", stroke_width=6)
-        OEIL = VGroup(globe, crist, retine)
-        L_oeil = tx("œil", 22, SOFT).next_to(globe, UP, buff=0.15)
-        L_ret = tx("rétine", 20, "#E57373").next_to(retine, RIGHT, buff=0.12)
-        self.p(FadeIn(OEIL), FadeIn(L_oeil), FadeIn(L_ret), rt=0.8)
-        xs = -5.6
-        alpha = ValueTracker(0.12)
+        xo, R = 4.3, 1.15
+        OEIL, xP, xr = oeil(xo, Y, R)
+        L_oeil = tx("œil", 22, SOFT).next_to(OEIL, UP, buff=0.15)
+        L_cr = tx("cristallin", 18, SOFT).move_to([xP - 0.75, Y - 0.45, 0])
+        L_ret = tx("rétine", 20, "#E57373").next_to(OEIL[2], RIGHT, buff=0.12)
+        self.p(FadeIn(OEIL), FadeIn(L_oeil), FadeIn(L_cr), FadeIn(L_ret), rt=0.8)
+        dist = ValueTracker(5.0)
+        haut = ValueTracker(1.0)
+        fe = xr - xP
 
-        def scene_angle():
-            a = alpha.get_value()
-            h = (xP - xs) * math.tan(a / 2)
-            lune = Circle(radius=h, stroke_width=0, fill_color="#D9D4C7", fill_opacity=1).move_to([xs, Y, 0])
-            hi = (xr - xP) * math.tan(a / 2)
-            r1 = Line([xs, Y + h, 0], [xr, Y - hi, 0], color=FB, stroke_width=3)
-            r2 = Line([xs, Y - h, 0], [xr, Y + hi, 0], color=FB, stroke_width=3)
-            img = Line([xr - 0.02, Y - hi, 0], [xr - 0.02, Y + hi, 0], color=ABSO, stroke_width=7)
-            arc = angle_arc([xP, Y, 0], PI - a / 2, PI + a / 2, 1.3)
-            lab = mx(r"\alpha", ANG, 36).move_to([xP - 1.6, Y, 0])
-            return VGroup(lune, r1, r2, img, arc, lab)
-        SA = always_redraw(scene_angle)
+        def schema():
+            d, H = dist.get_value(), haut.get_value()
+            xA = xP - d
+            hi = fe * H / d
+            al = math.atan(H / d)
+            g = VGroup()
+            g.add(Line([xA, Y, 0], [xr, Y, 0], color=FA, stroke_width=3))
+            th_ = math.asin(max(-0.99, min(0.99, hi / R)))
+            g.add(Line([xA, Y + H, 0], [xo + R * math.cos(th_), Y - hi, 0], color=FB, stroke_width=3))
+            g.add(Arrow([xA, Y, 0], [xA, Y + H, 0], buff=0, color=WHITE, stroke_width=5, tip_length=0.2,
+                        max_tip_length_to_length_ratio=0.35))
+            g.add(mx("A", WHITE, 28).next_to([xA, Y, 0], DOWN, buff=0.12))
+            g.add(mx("B", WHITE, 28).next_to([xA, Y + H, 0], UP, buff=0.08))
+            g.add(Arc(radius=R - 0.05, start_angle=0, angle=-th_, arc_center=[xo, Y, 0], color=ABSO, stroke_width=8))
+            g.add(angle_arc([xP, Y, 0], PI - al, PI, 1.3, sw=4))
+            g.add(contour(mx(r"\alpha", ANG, 34).move_to([xP - 1.65 * math.cos(al / 2), Y + 0.12 + 1.65 * math.sin(al / 2), 0])))
+            return g
+        SA = always_redraw(schema)
         self.p(FadeIn(SA), rt=0.8)
-        self.dire("Un astre est très loin : on ne peut pas s'en approcher.")
-        self.dire("Ce que l'œil perçoit, c'est l'angle $\\alpha$ sous lequel on voit l'objet.")
-        Ltaille = txm("taille de l'image sur la rétine $\\approx f_{\\text{œil}}\\,\\alpha$", 22, ABSO)
-        Ltaille.move_to([0.2, -1.75, 0])
-        self.p(FadeIn(Ltaille), rt=0.5)
-        self.dire("Les deux rayons passent par le cristallin : l'image sur la rétine est proportionnelle à $\\alpha$.")
-        self.dire("Si l'angle grandit, l'image sur la rétine grandit : l'objet paraît plus gros.", lire=0.5)
-        self.p(alpha.animate.set_value(0.42), rt=3.0)
-        self.pause(1.0)
-        self.dire("La lunette ne rapproche rien : elle augmente l'angle. C'est toute l'idée.", c=ABSO)
-        self.p(alpha.animate.set_value(0.12), rt=1.5)
+        self.dire("Un objet AB devant l'œil. Le rayon issu de B passe par le centre du cristallin sans être dévié.")
+        self.dire("Il frappe la rétine : la taille de l'image (en jaune) est fixée par l'angle $\\alpha$.")
+        F1 = txm("image sur la rétine $\\approx f_{\\text{œil}}\\times\\alpha$   ($f_{\\text{œil}}\\approx 17$ mm, fixe)", 22, ABSO)
+        F1.move_to([0, -1.75, 0])
+        self.p(FadeIn(F1), rt=0.6)
+        self.pause(1.5)
+        self.dire("Rapprochons l'objet : $\\alpha$ augmente, l'image sur la rétine grandit : l'objet paraît plus gros.", lire=0.3)
+        self.p(dist.animate.set_value(2.4), rt=3.0)
+        self.pause(1.5)
+        self.p(dist.animate.set_value(4.0), haut.animate.set_value(0.8), rt=1.5)
+        self.dire("Un objet 2 fois plus grand et 2 fois plus loin : même angle, même image. On le voit de la même taille !",
+                  lire=0.3)
+        self.p(dist.animate.set_value(8.0), haut.animate.set_value(1.6), rt=3.5)
+        self.pause(1.5)
+        self.dire("C'est pour ça qu'un petit pois tenu à bout de bras cache la Lune : tous deux sont vus sous ≈ 0,5°.")
+        self.dire("Notre impression de taille, c'est l'angle $\\alpha$ : le diamètre apparent de l'objet.", c=ABSO)
+        self.dire("On ne peut pas s'approcher de la Lune : il faut un instrument qui augmente l'angle. C'est la lunette.")
         SA.clear_updaters()
         self.vider()
 
         # -------------------------------------------------------------
-        #  2. RAPPEL : LENTILLE CONVERGENTE
+        #  2. UN OBJET À L'INFINI
         # -------------------------------------------------------------
-        self.set_q("2 · Rappel : la lentille convergente")
-        f = 2.0
-        AX = Line([-6.6, Y, 0], [6.6, Y, 0], color=GRIS2, stroke_width=2)
-        L0 = lentille(0, Y, 1.7)
-        F0 = point_foyer(-f, Y, "F")
-        Fp0 = point_foyer(f, Y, "F'")
-        O0 = point_foyer(0, Y, "O").shift(RIGHT * 0.22)
-        self.p(Create(AX), FadeIn(L0), FadeIn(F0), FadeIn(Fp0), FadeIn(O0), rt=0.8)
-        xa, hb = -4.0, 1.0
-        xi = 1 / (1 / f + 1 / xa)                  # conjugaison : 1/OA' − 1/OA = 1/f'
-        hi = hb * xi / xa
-        OBJ = Arrow([xa, Y, 0], [xa, Y + hb, 0], buff=0, color=WHITE, stroke_width=4, tip_length=0.2)
-        LB = mx("B", WHITE, 30).next_to(OBJ, UP, buff=0.08)
-        self.p(GrowArrow(OBJ), FadeIn(LB), rt=0.5)
-        r1 = rayon([[xa, Y + hb, 0], [0, Y + hb, 0], [xi, Y + hi, 0], [5.6, Y + hb + (hi - hb) / xi * 5.6, 0]], FA)
-        r2 = rayon([[xa, Y + hb, 0], [0, Y, 0], [5.6, Y - hb / xa * 5.6, 0]], FA)
-        r3 = rayon([[xa, Y + hb, 0], [0, Y + hi, 0], [5.6, Y + hi, 0]], FA)
-        self.dire("Parallèle à l'axe → ressort en passant par $F'$.", lire=0.2)
-        self.tracer([r1], rt=1.7)
-        self.dire("Passant par $O$ → non dévié.", lire=0.2)
-        self.tracer([r2], rt=1.7)
-        self.dire("Passant par $F$ → ressort parallèle à l'axe.", lire=0.2)
-        self.tracer([r3], rt=1.7)
-        IMG = Arrow([xi, Y, 0], [xi, Y + hi, 0], buff=0, color=WHITE, stroke_width=4, tip_length=0.2)
-        LB1 = mx("B'", WHITE, 30).next_to(IMG, DOWN, buff=0.08)
-        self.p(GrowArrow(IMG), FadeIn(LB1), rt=0.5)
-        self.pause(1.5)
-        self.p(*[FadeOut(m) for m in (OBJ, LB, r1, r2, r3, IMG, LB1)], rt=0.5)
-        # faisceau parallèle incliné
-        a = 0.22
-        yb = -f * math.tan(a)
-        Pfoc = DashedLine([f, Y - 1.9, 0], [f, Y + 1.9, 0], color=SOFT, stroke_width=2)
-        LPf = tx("plan focal image", 18, SOFT).next_to(Pfoc, UP, buff=0.05)
-        RA = [rayon([[-6.0, Y + h + 6.0 * math.tan(a), 0], [0, Y + h, 0], [f, Y + yb, 0],
-                     [3.6, Y + yb + (yb - h) / f * 1.6, 0]], FB) for h in (1.4, 0.7, 0.0, -0.7, -1.4)]
-        self.dire("Le point clé : un faisceau parallèle incliné converge en un point du plan focal image.", lire=0.5)
-        self.p(Create(Pfoc), FadeIn(LPf), rt=0.5)
-        self.tracer(RA, rt=3.1)
-        DB = Dot([f, Y + yb, 0], radius=0.07, color=ABSO)
-        self.p(FadeIn(DB, scale=2), rt=0.4)
-        self.pause(1.2)
-        self.dire("Et à l'envers : un point du plan focal objet donne un faisceau parallèle.")
+        self.set_q("2 · Un objet à l'infini : d'où viennent les rayons ?")
+        xL, hL = 3.6, 1.2
+        a0 = math.radians(5)
+        AX0 = Line([-6.9, Y, 0], [6.9, Y, 0], color=GRIS2, stroke_width=2)
+        LO = lentille(xL, Y, hL + 0.2)
+        LLO = tx("objectif", 20, SOFT).next_to(LO, UP, buff=0.1)
+        O0 = mx("O", SOFT, 26).next_to([xL, Y, 0], DR, buff=0.08)
+        self.p(Create(AX0), FadeIn(LO), FadeIn(LLO), FadeIn(O0), rt=0.7)
+        D = ValueTracker(4.0)
+        hs5 = (1.2, 0.6, 0.0, -0.6, -1.2)
+        XMIN = -6.9
+
+        def infini():
+            d = D.get_value()
+            H = d * math.tan(a0)
+            xA = xL - d
+            g = VGroup()
+            for ys, c in ((0.0, FA), (H, FB)):
+                for h in hs5:
+                    if xA >= XMIN:
+                        p0 = [xA, Y + ys, 0]
+                    else:
+                        t = (XMIN - xA) / d
+                        p0 = [XMIN, Y + ys + (h - ys) * t, 0]
+                    g.add(Line(p0, [xL, Y + h, 0], color=c, stroke_width=2.5))
+            if xA >= -6.5:
+                g.add(Arrow([xA, Y, 0], [xA, Y + H, 0], buff=0, color=WHITE, stroke_width=5, tip_length=0.2,
+                            max_tip_length_to_length_ratio=0.35))
+                g.add(mx("A", WHITE, 28).next_to([xA, Y, 0], DOWN, buff=0.12))
+                g.add(mx("B", WHITE, 28).next_to([xA, Y + H, 0], UP, buff=0.08))
+            return g
+        SI = always_redraw(infini)
+        self.dire("Objet AB à distance finie : de A partent des rayons dans toutes les directions, un cône (bleu).",
+                  lire=0.3)
+        self.p(FadeIn(SI), rt=1.0)
+        self.pause(2.5)
+        self.dire("De B aussi : un autre cône (orange). Chaque cône s'appuie sur le bord de l'objectif.")
+        self.dire("Éloignons l'objet (en le grossissant pour garder le même angle $\\alpha$)…", lire=0.3)
+        self.p(D.animate.set_value(10.0), rt=3.0)
+        self.dire("… les cônes s'affinent de plus en plus…", lire=0.3)
+        self.p(D.animate.set_value(800.0), rt=5.0, rate_func=lambda t: t ** 3)
+        SI.clear_updaters()
+        self.pause(0.5)
+        self.dire("À l'infini : les rayons de A sont parallèles entre eux ET parallèles à l'axe optique.", lire=0.5)
+        VA = VGroup(Arrow([-5.2, Y - 1.55, 0], [-6.6, Y - 1.55, 0], buff=0, color=FA, stroke_width=4, tip_length=0.2),
+                    contour(txm("vers $A_\\infty$ (sur l'axe)", 20, FA)))
+        VA[1].next_to(VA[0], RIGHT, buff=0.15)
+        self.p(FadeIn(VA), rt=0.6)
+        self.pause(2.0)
+        u = np.array([-math.cos(a0), math.sin(a0), 0])
+        pB = np.array([-4.6, Y + 1.2 + math.tan(a0) * (xL + 4.6) + 0.45, 0])
+        VB = VGroup(Arrow(pB, pB + u * 1.8, buff=0, color=FB, stroke_width=4, tip_length=0.2),
+                    contour(txm("vers $B_\\infty$", 20, FB)))
+        VB[1].next_to(VB[0].get_start(), RIGHT, buff=0.15)
+        self.dire("Ceux de B sont parallèles entre eux, mais PAS à l'axe : ils viennent de B, en haut à gauche, à l'infini.",
+                  lire=0.5)
+        self.p(FadeIn(VB), rt=0.6)
+        self.pause(2.5)
+        ARi = angle_arc([xL, Y, 0], PI - a0, PI, 2.8, sw=4)
+        LAi = contour(mx(r"\alpha", ANG, 36).move_to([xL - 3.15, Y + 0.2, 0]))
+        self.dire("Leur inclinaison sur l'axe, c'est $\\alpha$ : exactement l'angle du premier schéma, le diamètre apparent.",
+                  lire=0.5)
+        self.p(Create(ARi), FadeIn(LAi), rt=0.8)
+        self.pause(3.0)
         self.vider()
 
         # -------------------------------------------------------------
@@ -301,7 +341,7 @@ class Lunette(Scene):
         hs = (h1, 0.75, 0.0, -0.75, -h1)
         RA = [rayon([[-6.8, Y + h, 0], [x1, Y + h, 0], [xF, Y, 0]], FA) for h in hs]
         RB = [rayon([[-6.8, Y + h + (x1 + 6.8) * math.tan(a), 0], [x1, Y + h, 0], [xF, Y + yB1, 0]], FB) for h in hs]
-        self.dire("L'objectif $L_1$ reçoit la lumière d'un objet à l'infini : $A$ sur l'axe, $B$ hors de l'axe.", lire=0.4)
+        self.dire("On retrouve ces deux faisceaux à l'entrée de l'objectif $L_1$ : d'abord celui de $A$.", lire=0.4)
         self.tracer(RA, rt=2.8)
         self.p(FadeIn(Fp1), rt=0.3)
         self.dire("Les rayons venant de $B$ sont parallèles entre eux et font l'angle $\\alpha$ avec l'axe.", lire=0.3)
@@ -382,44 +422,12 @@ class Lunette(Scene):
         self.p(FadeIn(EX), rt=0.5)
         self.dire("Jupiter (≈ 45″ d'arc) apparaît alors sous plus d'1° : deux fois la Lune à l'œil nu.", lire=3.0)
 
-        # -------------------------------------------------------------
-        #  6. RAYON QUELCONQUE (FOYER SECONDAIRE)
-        # -------------------------------------------------------------
-        self.set_q("6 · Construire un rayon quelconque")
         self.p(*[FadeOut(m) for m in (GG, EX, ARp, LRp, RefA, ARa, LRa, RefB)], rt=0.4)
-        self.p(*[x for r in RA + RA2 + RB + RB2 for x in (r[0].animate.set_stroke(opacity=0.15),
-                                                         r[1].animate.set_fill(opacity=0.15))], rt=0.5)
-        hq = 1.1
-        P0 = [-6.8, Y + hq + (x1 + 6.8) * math.tan(a), 0]
-        P1 = [x1, Y + hq, 0]
-        par = DashedLine([x1 - 1.5, Y + 1.5 * math.tan(a), 0], [xF, Y + yB1, 0], color=ABSO, stroke_width=2.5)
-        self.dire("Rayon quelconque sur $L_1$ : on trace la parallèle passant par $O_1$.", lire=0.4)
-        rq = rayon([P0, P1], WHITE, sw=4)
-        self.tracer([rq], rt=1.4)
-        self.p(Create(par), rt=0.9)
-        phi = Dot([xF, Y + yB1, 0], radius=0.08, color=ABSO)
-        Lphi = mx(r"\varphi'_1", ABSO, 30).next_to(phi, LEFT, buff=0.15).shift(DOWN * 0.2)
-        contour(Lphi)
-        self.dire("Elle coupe le plan focal image au foyer secondaire $\\varphi'_1$ : le rayon émergent y passe.", lire=0.4)
-        self.p(FadeIn(phi, scale=2), FadeIn(Lphi), rt=0.5)
-        qq = Y + yB1 + (yB1 - hq) * f2 / f1
-        rq2 = rayon([P1, [xF, Y + yB1, 0], [x2, qq, 0]], WHITE, sw=4)
-        self.tracer([rq2], rt=1.7)
-        self.pause(0.6)
-        aux2 = DashedLine([xF, Y + yB1, 0], [x2 + 0.9, Y + sB * 0.9, 0], color=ABSO, stroke_width=2.5)
-        rq3 = rayon([[x2, qq, 0], [xe, qq + sB * (xe - x2), 0]], WHITE, sw=4)
-        self.dire("Dans $L_2$ : il sort parallèle à $(\\varphi'_1 O_2)$. C'est exactement le chemin du faisceau de $B$.", lire=0.4)
-        self.p(Create(aux2), rt=0.7)
-        self.tracer([rq3], rt=1.4)
-        self.pause(2.0)
-        self.p(*[FadeOut(m) for m in (rq, rq2, rq3, par, aux2, phi, Lphi)],
-               *[x for r in RA + RA2 + RB + RB2 for x in (r[0].animate.set_stroke(opacity=1),
-                                                        r[1].animate.set_fill(opacity=1))], rt=0.6)
 
         # -------------------------------------------------------------
         #  7. CERCLE OCULAIRE
         # -------------------------------------------------------------
-        self.set_q("7 · Le cercle oculaire : où placer l'œil")
+        self.set_q("6 · Le cercle oculaire : où placer l'œil")
         xc = x2 + f2 * (f1 + f2) / f1
         hc = h1 * f2 / f1
         self.dire("Regardons où passent les deux faisceaux après l'oculaire…", lire=1.2)
@@ -437,6 +445,59 @@ class Lunette(Scene):
         RCO2 = txm("$\\overline{O_2C} \\approx f'_2$ (juste après l'oculaire)", 22, WHITE).next_to(RCO, RIGHT, buff=0.7)
         self.p(FadeIn(RCO), FadeIn(RCO2), rt=0.6)
         self.dire("On y place la pupille : elle reçoit toute la lumière collectée par l'objectif.", lire=2.5)
+        self.vider()
+
+        # -------------------------------------------------------------
+        #  7. RETOUR AU PREMIER SCHÉMA : L'ŒIL
+        # -------------------------------------------------------------
+        self.set_q("7 · Retour au premier schéma : ce que voit l'œil")
+        apv = math.atan((f1 / f2) * math.tan(a))
+
+        def oeil_faisceaux(yc, theta, x0):
+            E, xP_, xr_ = oeil(4.3, yc, 0.85)
+            fe_ = xr_ - xP_
+            g = VGroup()
+            for h in (-0.22, 0.0, 0.22):
+                g.add(Line([x0, yc + h, 0], [xP_, yc + h, 0], color=FA, stroke_width=2.5),
+                      Line([xP_, yc + h, 0], [xr_, yc, 0], color=FA, stroke_width=2.5))
+            dy = -fe_ * math.tan(theta)
+            th_ = math.asin(max(-0.99, min(0.99, dy / 0.85)))
+            pB_ = [4.3 + 0.85 * math.cos(th_), yc + dy, 0]
+            for h in (-0.22, 0.0, 0.22):
+                g.add(Line([x0, yc + h + math.tan(theta) * (xP_ - x0), 0], [xP_, yc + h, 0], color=FB, stroke_width=2.5),
+                      Line([xP_, yc + h, 0], pB_, color=FB, stroke_width=2.5))
+            img = Arc(radius=0.8, start_angle=0, angle=th_, arc_center=[4.3, yc, 0], color=ABSO, stroke_width=8)
+            arc = angle_arc([xP_, yc, 0], PI - theta if theta > 0 else PI, PI if theta > 0 else PI - theta, 1.6, sw=4)
+            return E, g, img, arc
+        yh, yb = 1.55, -1.1
+        E1, G1, I1, A1 = oeil_faisceaux(yh, a, 0.2)
+        E2, G2, I2, A2 = oeil_faisceaux(yb, -apv, 1.4)
+        T1o = VGroup(tx("À l'œil nu", 24, WHITE, bold=True), txm("angle $\\alpha$", 22, ANG),
+                     txm("image $\\approx f_{\\text{œil}}\\,\\alpha$", 20, ABSO)).arrange(DOWN, aligned_edge=LEFT, buff=0.12)
+        T1o.move_to([0, yh, 0]).align_to([-6.3, 0, 0], LEFT)
+        T2o = VGroup(tx("Derrière la lunette", 24, WHITE, bold=True), txm("angle $\\alpha' = |G|\\,\\alpha$", 22, ANG),
+                     txm("image $\\approx f_{\\text{œil}}\\,\\alpha'$ : $|G|$ fois plus grande", 20, ABSO)).arrange(
+            DOWN, aligned_edge=LEFT, buff=0.12)
+        T2o.move_to([0, yb, 0]).align_to([-6.3, 0, 0], LEFT)
+        self.dire("Revenons au premier schéma. À l'œil nu, les rayons de B arrivent sous l'angle $\\alpha$ : petite image.",
+                  lire=0.3)
+        self.p(FadeIn(E1), FadeIn(T1o[0]), rt=0.6)
+        self.p(LaggedStart(*[Create(l, rate_func=linear) for l in G1], lag_ratio=0.05), rt=2.0)
+        self.p(Create(A1), FadeIn(T1o[1]), rt=0.6)
+        self.p(Create(I1), FadeIn(T1o[2]), rt=0.6)
+        self.pause(2.0)
+        self.dire("Avec la lunette, l'œil placé au cercle oculaire reçoit les mêmes faisceaux, mais inclinés de $\\alpha'$.",
+                  lire=0.3)
+        self.p(FadeIn(E2), FadeIn(T2o[0]), rt=0.6)
+        self.p(LaggedStart(*[Create(l, rate_func=linear) for l in G2], lag_ratio=0.05), rt=2.0)
+        self.p(Create(A2), FadeIn(T2o[1]), rt=0.6)
+        self.p(Create(I2), FadeIn(T2o[2]), rt=0.6)
+        self.pause(1.5)
+        self.dire("Même œil : l'image sur la rétine est $|G|$ fois plus grande (et renversée). Voilà pourquoi on voit plus gros.",
+                  c=ABSO, lire=0.5)
+        self.designer(I1, rt=0.8)
+        self.designer(I2, rt=0.8)
+        self.pause(3.0)
         self.vider()
 
         # -------------------------------------------------------------
