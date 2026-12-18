@@ -3,16 +3,12 @@ import math
 import numpy as np
 
 # =====================================================================
-#  ESSAI – Direction artistique « Braise » (v2) : fond noir 3B1B + projecteur ambre DYNAMIQUE
-#  Séquence : Première spé 3.1, loi de Coulomb dans l'atome d'hydrogène.
-#  Le projecteur :
-#    - est ÉTEINT par défaut (écran 3B1B pur) ;
-#    - s'allume en grandissant depuis un point quand on désigne quelque chose, puis s'éteint seul ;
-#    - prend la taille de ce qu'on montre : serré sur un détail (k, d²), large sur un ensemble (atome, ligne de calcul) ;
-#    - sur un résultat : éclat large qui se resserre, puis lueur qui pulse.
-#  Outils : self.eclairer(m, R=None, I=1, duree=2.5), self.eteindre() ; designer et vol allument le projecteur seuls.
-#  Vidéo muette, sans SRT : le rythme est donné par les durées d'animation.
-#  Partie de boite_a_outils_manim.py. Une seule classe Scene (main.yml rend toutes les scènes du fichier).
+#  ESSAI – Direction artistique « Braise » (v3) : fond noir 3B1B + AMBIANCE LUMINEUSE de couleur chaude
+#  Plus de projecteur qui suit l'action : un grand halo doux, centré, qui dérive et respire très lentement
+#  (les coins restent noirs) ; il ne s'intensifie qu'à l'arrivée du résultat. Le résultat garde sa lueur qui pulse.
+#  Même séquence (Première spé 3.1, loi de Coulomb dans l'atome d'hydrogène) sous 6 ambiances :
+#    Référence (sans lumière), 1 Ambre, 2 Miel doré, 3 Cuivre, 4 Corail rosé, 5 Prune chaude.
+#  Vidéo muette, sans SRT. Partie de boite_a_outils_manim.py. Une seule classe Scene.
 # =====================================================================
 
 config.background_color = "#111318"
@@ -30,7 +26,6 @@ KC = "#F28CB1"       # constante k (rose)
 BOX = "#FFC36B"      # cadre « Expression littérale » (ambre)
 RES = "#8EE6A0"      # résultat (vert doux)
 HL = "#FFE9A8"       # mise en évidence (or pâle)
-LUM = "#FFA14F"      # projecteur
 LUEUR = "#FFB86B"    # lueur du résultat
 
 
@@ -120,6 +115,17 @@ def lueur(m, c=LUEUR, force=0.7, n=4, w=5):
     return g
 
 
+# ---------- Ambiances testées ----------
+AMBIANCES = [
+    dict(nom="Référence · sans lumière", c=None, f=0.0, lueur=LUEUR),
+    dict(nom="1 · Ambre", c="#FFA14F", f=1.0),
+    dict(nom="2 · Miel doré", c="#FFC870", f=0.85),
+    dict(nom="3 · Cuivre", c="#FF6E3A", f=1.0),
+    dict(nom="4 · Corail rosé", c="#FF7F7F", f=1.0),
+    dict(nom="5 · Prune chaude", c="#C9578F", f=1.2),
+]
+
+
 # =====================================================================
 class DemoDAChaleureuses(Scene):
     # ---------------- Horloge ----------------
@@ -139,7 +145,7 @@ class DemoDAChaleureuses(Scene):
 
     def vider(self, rt=0.6, garder=()):
         proteges = set()
-        for g in (self.temps, self.spot, self.hdr, *garder):
+        for g in (self.temps, self.hdr, *garder):
             if g is not None:
                 proteges.update(id(x) for x in g.get_family())
         mobs = [m for m in self.mobjects if id(m) not in proteges]
@@ -150,181 +156,78 @@ class DemoDAChaleureuses(Scene):
         for m in mobs:
             self.remove(m)
 
-    # ---------------- Projecteur dynamique ----------------
-    def installer_projecteur(self, n=20, op=0.016):
-        """Disques concentriques très transparents ; position, taille et intensité suivent leurs cibles en douceur."""
-        spot = VGroup(*[Circle(radius=((k + 1) / n) ** 0.8, stroke_width=0, fill_color=LUM, fill_opacity=0)
-                        for k in range(n)])
-        spot.set_z_index(-10)
-        s = self.sp = dict(pos=np.zeros(3), R=1.0, I=0.0, cR=1.0, cI=0.0, hold=-1.0)
+    # ---------------- Ambiance lumineuse ----------------
+    def installer_ambiance(self, A, n=28, op=0.0085):
+        """Grand halo elliptique très doux (n ellipses transparentes), centré un peu au-dessus du milieu.
+        Il apparaît en fondu, dérive et respire lentement ; self.amb["I"] règle son intensité (1 normale)."""
+        st = self.amb = dict(I=1.0, cI=0.0)
+        if A["c"] is None:
+            return None
+        amb = VGroup(*[Ellipse(width=15.5 * s ** 0.85, height=9.8 * s ** 0.85, stroke_width=0, fill_color=A["c"],
+                               fill_opacity=0) for s in [(k + 1) / n for k in range(n)]])
+        centre = np.array([0.0, 0.5, 0.0])
+        amb.move_to(centre).set_z_index(-10)
         T = self.temps
+        o = op * A["f"]
 
-        def suivre(m, dt):
-            if s["hold"] > 0:
-                s["hold"] -= dt
-                if s["hold"] <= 0:
-                    s["I"] = 0.0                                   # s'éteint seul
-            a = 1 - math.exp(-4.0 * dt)
-            m.move_to(m.get_center() + (s["pos"] - m.get_center()) * a)
-            nR = s["cR"] + (s["R"] - s["cR"]) * (1 - math.exp(-3.5 * dt))
-            m.scale(nR / s["cR"])
-            s["cR"] = nR
-            vit = 3.0 if s["I"] > s["cI"] else 1.8                 # s'allume vite, s'éteint doucement
-            s["cI"] += (s["I"] - s["cI"]) * (1 - math.exp(-vit * dt))
-            souffle = 0.9 + 0.1 * math.sin(2 * PI * T.get_value() / 4)
-            concentre = min(1.35, max(0.75, (2.4 / nR) ** 0.5))     # petit projecteur = plus intense
+        def vivre(m, dt):
+            t = T.get_value()
+            st["cI"] += (st["I"] - st["cI"]) * (1 - math.exp(-2.2 * dt))
+            m.move_to(centre + np.array([0.5 * math.sin(2 * PI * t / 17), 0.25 * math.sin(2 * PI * t / 11), 0]))
+            f = st["cI"] * (0.92 + 0.08 * math.sin(2 * PI * t / 6))
             for c in m:
-                c.set_fill(opacity=op * s["cI"] * souffle * concentre)
-        spot.add_updater(suivre)
-        self.spot = spot
-        self.add(spot)
+                c.set_fill(opacity=o * f)
+        amb.add_updater(vivre)
+        self.add(amb)
+        return amb
 
-    def eclairer(self, m, R=None, I=1.0, duree=2.5):
-        """Allume le projecteur sur m (objet ou point). R : rayon (par défaut, d'après la taille de m) ;
-        duree : temps avant extinction automatique (None : reste allumé jusqu'à eteindre ou au prochain eclairer)."""
-        s = self.sp
-        if isinstance(m, Mobject):
-            pos = np.array(m.get_center())
-            if R is None:
-                R = min(4.5, max(0.9, 0.75 * max(m.width, m.height) + 0.7))
-        else:
-            pos = np.array(m, dtype=float)
-            R = 2.0 if R is None else R
-        if s["cI"] < 0.08:                                         # éteint : il naît petit, sur place
-            self.spot.move_to(pos)
-            self.spot.scale(R * 0.35 / s["cR"])
-            s["cR"] = R * 0.35
-        s.update(pos=pos, R=R, I=I, hold=duree if duree is not None else -1.0)
-
-    def eteindre(self):
-        self.sp.update(I=0.0, hold=-1.0)
-
-    def briller(self, m, force=1.0, rt=0.8):
-        """Lueur qui pulse doucement derrière m."""
-        g = lueur(m, LUEUR, 0.7 * force)
-        base = [c.get_stroke_opacity() for c in g]
+    def briller(self, m, c, force=1.0, rt=0.8):
+        """Surbrillance du résultat : lueur qui pulse doucement derrière m."""
+        g = lueur(m, c, 0.7 * force)
+        base = [x.get_stroke_opacity() for x in g]
         T = self.temps
 
         def pulser(x, dt):
             f = 0.78 + 0.22 * math.sin(2 * PI * T.get_value() / 2.4)
-            for c, b in zip(x, base):
-                c.set_stroke(opacity=b * f)
+            for y, b in zip(x, base):
+                y.set_stroke(opacity=b * f)
         g.add_updater(pulser)
         self.p(FadeIn(g), rt=rt)
         return g
 
-    # ---------------- Gestes 3B1B ----------------
-    def designer(self, m, rt=1.0):
-        """« On parle de lui » : projecteur serré sur m + m grossit un instant."""
-        self.eclairer(m, duree=1.3)
-        self.p(Indicate(m, scale_factor=1.1, color=HL), rt=rt)
-
     def eclair(self, m, rt=1.0):
         self.p(Circumscribe(m, color=HL, buff=0.12), rt=rt)
 
-    def vol(self, source, cible, rt=0.9):
-        """La donnée vole vers le calcul ; le projecteur l'accompagne."""
-        self.eclairer(cible, duree=1.2)
-        self.p(TransformFromCopy(source, cible, path_arc=-60 * DEGREES), rt=rt)
-
-    def encadre(self, eq, rt=1.0):
+    def encadre(self, eq):
         rect = SurroundingRectangle(eq, color=BOX, buff=0.2, corner_radius=0.08, stroke_width=3)
         lab = etiquette("Expression littérale", BOX).next_to(rect, UP, buff=0.06).align_to(rect, LEFT)
-        self.p(Create(rect), FadeIn(lab, shift=DOWN * 0.1), rt=rt)
         return VGroup(rect, lab)
 
-    def tag_an(self, m, rt=0.4):
-        lab = etiquette("Application numérique", SOFT).next_to(m, UP, buff=0.08).align_to(m, LEFT)
-        self.p(FadeIn(lab, shift=DOWN * 0.1), rt=rt)
-        return lab
+    def conclusion_txt(self, s, fs=24):
+        t = txm(s, fs, TXT, w=12.4)
+        return contour(t.to_edge(DOWN, buff=0.55))
 
-    def conclusion(self, s, fs=24, rt=1.0):
-        t = txm(s, fs, TXT, w=12.4) if "$" in s else tx(s, fs, TXT, w=12.4)
-        contour(t.to_edge(DOWN, buff=0.55))
-        self.p(FadeIn(t, shift=UP * 0.15), rt=rt)
-        return t
-
-    # =================================================================
-    def construct(self):
-        self.t = 0.0
-        self.temps = ValueTracker(0)
-        self.temps.add_updater(lambda m, dt: m.increment_value(dt))
-        self.add(self.temps)
-        self.hdr = None
-        self.installer_projecteur()
-
-        # ---------- Titre ----------
-        titre = VGroup(tx("A · Braise", 54, TXT, bold=True),
-                       tx("Le projecteur s'allume sur ce dont on parle", 28, SOFT)).arrange(DOWN, buff=0.35)
-        self.pause(0.4)
-        self.eclairer(titre[0], R=3.0, duree=None)
-        self.p(FadeIn(titre, shift=UP * 0.2), rt=1.2)
-        self.pause(2.0)
-        self.eteindre()
-        self.hdr = tx("3.1 · Loi de Coulomb", 22, SOFT).to_corner(UL, buff=0.56)
-        self.p(FadeOut(titre), FadeIn(self.hdr), rt=0.8)
-        self.pause(0.8)
-
-        # ---------- 1. L'atome d'hydrogène : deux charges qui s'attirent ----------
+    # ---------------- Les deux écrans de la séquence ----------------
+    def ecran_atome(self):
         def charge(signe, x):
             b = Circle(radius=0.5, stroke_color=TXT, stroke_width=2, fill_color=QC, fill_opacity=1).move_to([x, 0.5, 0])
-            s = MathTex(signe, color="#111318", font_size=60).move_to(b)
-            return VGroup(b, s)
+            return VGroup(b, MathTex(signe, color="#111318", font_size=60).move_to(b))
         pro, ele = charge("+", -2.6), charge("-", 2.6)
-        l_pro = tx("proton", 26).next_to(pro, DOWN, buff=0.2)
-        l_ele = tx("électron", 26).next_to(ele, DOWN, buff=0.2)
-        q_pro = mx("+e", QC, 40).next_to(pro, UP, buff=0.2)
-        q_ele = mx("-e", QC, 40).next_to(ele, UP, buff=0.2)
-        self.eclairer(VGroup(pro, l_pro, q_pro), duree=None)
-        self.p(GrowFromCenter(pro), FadeIn(l_pro), FadeIn(q_pro, shift=DOWN * 0.1), rt=1.0)
-        self.pause(0.8)
-        self.eclairer(VGroup(ele, l_ele, q_ele), duree=None)            # le projecteur glisse vers l'électron
-        self.p(GrowFromCenter(ele), FadeIn(l_ele), FadeIn(q_ele, shift=DOWN * 0.1), rt=1.0)
-        self.pause(0.8)
+        noms = VGroup(tx("proton", 26).next_to(pro, DOWN, buff=0.2), tx("électron", 26).next_to(ele, DOWN, buff=0.2))
+        qs = VGroup(mx("+e", QC, 40).next_to(pro, UP, buff=0.2), mx("-e", QC, 40).next_to(ele, UP, buff=0.2))
         yd = -1.35
         reps = VGroup(*[DashedLine([x, 0.0, 0], [x, yd - 0.15, 0], color=SOFT, stroke_width=1.5, dash_length=0.08)
                         for x in (-2.6, 2.6)])
         fd = DoubleArrow([-2.6, yd, 0], [2.6, yd, 0], buff=0, color=DC, stroke_width=3, tip_length=0.18,
                          max_tip_length_to_length_ratio=0.1)
         ld = mx("d", DC, 40).next_to(fd, DOWN, buff=0.15)
-        self.eclairer([0, -0.2, 0], R=4.2, duree=None)                 # s'élargit : la distance concerne les deux
-        self.p(Create(reps), GrowFromCenter(fd), FadeIn(ld), rt=1.0)
-        self.pause(0.8)
-        f1 = Arrow([-2.1, 0.5, 0], [-0.85, 0.5, 0], buff=0, color=TXT, stroke_width=4, tip_length=0.22,
-                   max_tip_length_to_length_ratio=0.3)
-        f2 = Arrow([2.1, 0.5, 0], [0.85, 0.5, 0], buff=0, color=TXT, stroke_width=4, tip_length=0.22,
-                   max_tip_length_to_length_ratio=0.3)
-        lf1 = mx(r"\vec{F}", TXT, 38).next_to(f1, UP, buff=0.12)
-        lf2 = mx(r"\vec{F}", TXT, 38).next_to(f2, UP, buff=0.12)
-        self.eclairer([0, 0.6, 0], R=1.8, duree=1.8)                   # se resserre sur les deux forces
-        self.p(GrowArrow(f1), GrowArrow(f2), FadeIn(lf1), FadeIn(lf2), rt=1.0)
-        self.pause(0.6)
+        kw = dict(buff=0, color=TXT, stroke_width=4, tip_length=0.22, max_tip_length_to_length_ratio=0.3)
+        f1, f2 = Arrow([-2.1, 0.5, 0], [-0.85, 0.5, 0], **kw), Arrow([2.1, 0.5, 0], [0.85, 0.5, 0], **kw)
+        lf = VGroup(mx(r"\vec{F}", TXT, 38).next_to(f1, UP, buff=0.12), mx(r"\vec{F}", TXT, 38).next_to(f2, UP, buff=0.12))
         phr = tx("Charges de signes opposés : elles s'attirent.", 30).move_to([0, -2.55, 0])
-        self.p(FadeIn(phr, shift=UP * 0.1), rt=0.8)
-        self.pause(2.2)
-        self.vider()
+        return [VGroup(pro, ele, noms, qs), VGroup(reps, fd, ld), VGroup(f1, f2, lf), phr]
 
-        # ---------- 2. La loi de Coulomb, en grand ----------
-        fs = 72
-        k_ = mx("k", KC, fs)
-        qq = mx(r"|q_1 \times q_2|", QC, fs)
-        dd = mx("d^{2}", DC, fs)
-        loi = row(mx("F", TXT, fs), mx("=", TXT, fs), frac(row(k_, mx(r"\times", TXT, fs), qq, buff=0.15), dd),
-                  buff=0.25).move_to([0, 0.7, 0])
-        self.p(Write(loi), rt=1.6)                                     # projecteur éteint : écran 3B1B pur
-        self.pause(0.4)
-        self.designer(k_)                                              # serré sur k
-        self.designer(qq)
-        self.designer(dd)
-        self.pause(0.8)
-        kval = row(mx("k", KC, 44), mx("=", TXT, 44),
-                   val(r"9{,}0\times10^{9}", r"\mathrm{N\cdot m^{2}\cdot C^{-2}}", TXT, 44)).move_to([0, -1.6, 0])
-        self.p(FadeIn(kval, shift=UP * 0.15), rt=0.8)
-        self.designer(kval[2][0])
-        self.pause(1.6)
-        self.vider()
-
-        # ---------- 3. Calcul rédigé pour l'atome d'hydrogène ----------
+    def ecran_calcul(self):
         fd_ = 30
         d_k = row(mx("k", KC, fd_), mx("=", TXT, fd_), val(r"9{,}0\times10^{9}", r"\mathrm{N\cdot m^{2}\cdot C^{-2}}", TXT, fd_))
         d_e = row(mx("e", QC, fd_), mx("=", TXT, fd_), val(r"1{,}6\times10^{-19}", r"\mathrm{C}", TXT, fd_))
@@ -334,45 +237,76 @@ class DemoDAChaleureuses(Scene):
         tit = tx("Données", 22, SOFT).next_to(cadre, UP, buff=0.12).align_to(cadre, LEFT).shift(RIGHT * 0.15)
         donnees = VGroup(tit, cadre, lignes)
         donnees.to_edge(LEFT, buff=0.5).shift(UP * (1.9 - donnees.get_top()[1]))
-        self.eclairer(donnees, duree=2.0)
-        self.p(FadeIn(tit), Create(cadre), LaggedStart(*[FadeIn(l, shift=RIGHT * 0.15) for l in lignes], lag_ratio=0.25),
-               rt=1.4)
-        self.pause(1.0)
-
         f = 42
         E = row(mx("F_e", TXT, f), mx("=", TXT, f),
                 frac(row(mx("k", KC, f), mx(r"\times", TXT, f), mx("e^{2}", QC, f), buff=0.12), mx("d^{2}", DC, f)))
-        an_k = val(r"9{,}0\times10^{9}", r"\mathrm{N\cdot m^{2}\cdot C^{-2}}", KC, f)
-        an_e = carre(r"1{,}6\times10^{-19}", r"\mathrm{C}", QC, f)
-        an_d = carre(r"5{,}3\times10^{-11}", r"\mathrm{m}", DC, f)
-        fois = mx(r"\times", TXT, f)
-        AN = row(mx("F_e", TXT, f), mx("=", TXT, f), frac(row(an_k, fois, an_e, buff=0.2), an_d))
+        AN = row(mx("F_e", TXT, f), mx("=", TXT, f),
+                 frac(row(val(r"9{,}0\times10^{9}", r"\mathrm{N\cdot m^{2}\cdot C^{-2}}", KC, f), mx(r"\times", TXT, f),
+                          carre(r"1{,}6\times10^{-19}", r"\mathrm{C}", QC, f), buff=0.2),
+                      carre(r"5{,}3\times10^{-11}", r"\mathrm{m}", DC, f)))
         RR = row(mx("F_e", TXT, f), mx("=", TXT, f), val(r"8{,}2\times10^{-8}", r"\mathrm{N}", RES, f))
         page = VGroup(E, AN, RR).arrange(DOWN, aligned_edge=LEFT, buff=0.95)
         x0 = donnees.get_right()[0] + 0.5
         ajuster(page, config.frame_width / 2 - 0.75 - x0, 1.75 - ZONE_BAS)
         page.shift(UP * (1.75 - page.get_top()[1]))
         page.shift(RIGHT * (x0 - page.get_left()[0]))
-
-        self.eclairer(E, duree=None)
-        self.p(Write(E), rt=1.2)
         boite = self.encadre(E)
-        self.pause(0.8)
-        self.eteindre()
-        tag = self.tag_an(AN)
-        self.p(Write(AN[0]), Write(AN[1]), Write(AN[2][1]), Write(fois), rt=0.7)
-        self.vol(d_k[2], an_k)                                         # le projecteur suit chaque donnée
-        self.vol(d_e[2], an_e)
-        self.vol(d_d[2], an_d)
-        self.pause(1.2)
-        self.p(Write(RR), rt=1.0)
-        self.eclairer(RR[2], R=4.5, I=1.4, duree=None)                 # éclat large…
-        self.pause(0.5)
-        self.eclairer(RR[2], R=1.5, I=1.1, duree=3.5)                  # …qui se resserre sur le résultat
-        g_rr = self.briller(RR[2], 1.0)
-        self.eclair(RR[2])
-        self.eteindre()
-        concl = self.conclusion(r"L'électron est attiré par le proton avec une force de $8{,}2\times10^{-8}\ \mathrm{N}.$")
-        self.pause(3.5)
-        self.vider(rt=0.8)
+        lab_an = etiquette("Application numérique", SOFT).next_to(AN, UP, buff=0.08).align_to(AN, LEFT)
+        concl = self.conclusion_txt(r"L'électron est attiré par le proton avec une force de $8{,}2\times10^{-8}\ \mathrm{N}.$")
+        return donnees, VGroup(E, boite), VGroup(lab_an, AN), RR, concl
+
+    # =================================================================
+    def construct(self):
+        self.t = 0.0
+        self.temps = ValueTracker(0)
+        self.temps.add_updater(lambda m, dt: m.increment_value(dt))
+        self.add(self.temps)
+        self.hdr = tx("3.1 · Loi de Coulomb", 22, SOFT).to_corner(UL, buff=0.56)
+        self.add(self.hdr)
+        for A in AMBIANCES:
+            self.sequence(A)
         self.pause(1.5)
+
+    def sequence(self, A):
+        c_lueur = A.get("lueur") or interpolate_color(ManimColor(A["c"]), ManimColor(WHITE), 0.3)
+        amb = self.installer_ambiance(A)                     # fondu d'entrée géré par l'intensité
+        nom = tx(A["nom"], 46, TXT, bold=True)
+        ct = Text(A["nom"], font_size=18, color=TXT)
+        cr = RoundedRectangle(corner_radius=0.12, width=ct.width + 0.35, height=ct.height + 0.22, stroke_width=0,
+                              fill_color=TXT, fill_opacity=0.08)
+        chip = VGroup(cr, ct.move_to(cr)).to_corner(UR, buff=0.56)
+        self.p(FadeIn(nom, shift=UP * 0.2), rt=0.8)
+        self.pause(1.2)
+        self.p(FadeOut(nom), FadeIn(chip), rt=0.6)
+
+        # Écran 1 : le schéma
+        charges, dist, forces, phr = self.ecran_atome()
+        self.p(LaggedStart(GrowFromCenter(charges[0]), GrowFromCenter(charges[1]), FadeIn(charges[2]), FadeIn(charges[3]),
+                           lag_ratio=0.2), rt=1.2)
+        self.p(Create(dist[0]), GrowFromCenter(dist[1]), FadeIn(dist[2]), GrowArrow(forces[0]), GrowArrow(forces[1]),
+               FadeIn(forces[2]), rt=1.0)
+        self.p(FadeIn(phr, shift=UP * 0.1), rt=0.6)
+        self.pause(2.0)
+        self.vider(rt=0.5, garder=(amb, chip))
+
+        # Écran 2 : le calcul rédigé ; le résultat s'allume
+        donnees, E, AN, RR, concl = self.ecran_calcul()
+        self.p(FadeIn(donnees[0]), Create(donnees[1]), FadeIn(donnees[2]), rt=0.9)
+        self.p(Write(E[0]), Create(E[1][0]), FadeIn(E[1][1]), rt=1.0)
+        self.p(FadeIn(AN, shift=UP * 0.1), rt=0.8)
+        self.pause(1.0)
+        self.p(Write(RR), rt=1.0)
+        self.amb["I"] = 1.35                                 # seul moment où l'ambiance s'intensifie
+        self.briller(RR[2], c_lueur, 1.0)
+        self.eclair(RR[2])
+        self.amb["I"] = 1.0
+        self.p(FadeIn(concl, shift=UP * 0.15), rt=0.8)
+        self.pause(2.6)
+
+        # Sortie : le contenu part, puis la lumière s'éteint
+        self.vider(rt=0.6, garder=(amb,))
+        self.amb["I"] = 0.0
+        self.pause(1.0)
+        if amb is not None:
+            amb.clear_updaters()
+            self.remove(amb)
