@@ -579,7 +579,7 @@ class Vaporisation(Scene):
         ph = rng.uniform(0, 2 * PI, (N, 2))
         om = rng.uniform(7.0, 12.0, (N, 2))
         U = Dot(radius=1).points.copy()
-        dots = VGroup(*[Dot(radius=rayon, stroke_width=0, sheen_factor=0.3, sheen_direction=UL) for _ in range(N)])
+        dots = VGroup(*[Dot(radius=rayon, stroke_width=0) for _ in range(N)])
         dots.set_z_index(2)
         st = dict(T=mod.T(), P=0.0, vis=1.0, vis_c=1.0, acc=1.0, lop=0.35, lop_c=0.35)
         Ed = mod.E.copy()
@@ -669,12 +669,10 @@ class Vaporisation(Scene):
             t = np.clip(Ed / mod.ES, 0, 1) ** 0.7
             col = c_f + (c_c - c_f) * t[:, None]
             col = col * (1 - v[:, None]) + c_v * v[:, None]
-            lum = np.clip(col + 0.25, 0, 1)
             al = op * masque * st["vis"]
             for i, d in enumerate(g):
                 d.points = U * (r * gros[i]) + np.array([sx[i], sy[i], 0.0])
-                d.fill_rgbas = np.array([[col[i, 0], col[i, 1], col[i, 2], al[i]],
-                                         [lum[i, 0], lum[i, 1], lum[i, 2], al[i]]])
+                d.fill_rgbas = np.array([[col[i, 0], col[i, 1], col[i, 2], al[i]]])
             placer_fixes()
             # éclats
             rec = []
@@ -819,7 +817,8 @@ class Vaporisation(Scene):
         self.sous_titre = None
         self.hdr = tx("Prépa · Thermodynamique · la vaporisation de l'eau", 22, SOFT).to_corner(UL, buff=0.56)
         self.add(self.hdr)
-        self.psat = {n: [mesure_psat(n, T, duree=40.0)[0] for T in T_MES] for n in (10, 40, 320)}
+        # mesures P_sat(T) du programme (mesure_psat, durée 40, graine 3), faites une fois et notées ici
+        self.psat = {10: [0.1845, 0.4311, 0.5241, 1.0175, 1.5191, 1.5842, 2.8927, 4.2463, 7.2393], 40: [0.1623, 0.323, 0.6147, 1.607, 0.8955, 2.6553, 3.1086, 4.7939, 5.431], 320: [0.2716, 0.3301, 0.6099, 1.0901, 1.7418, 2.1899, 3.3009, 4.3019, 5.4112]}
         self.phenomene()
         self.deux_energies()
         self.quelques_molecules()
