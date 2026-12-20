@@ -1,0 +1,692 @@
+# =====================================================================
+#  PRÉPA – Physique statistique, particule libre dans une boîte, vidéo 2 / 3 : l'espace des k et les niveaux.
+#  (Diu et al., Éléments de physique statistique, chap. I, § III.B.2.a et note 18.)
+#  Vidéo autonome sous-titrée, sans son, ≈ 3 min 30 (charte 3B1B v2, style-3b1b.md).
+#  Fil : rappel (état = onde = point) → la boîte grandit, le réseau se resserre (pas 2π/L, maille (2π)³/V) →
+#  E = ε0(ℓx² + ℓy²) : cercles d'iso-énergie, les points tombent sur l'axe des énergies (niveaux, dégénérescence,
+#  niveaux absents) → ε0 pour un électron dans 1 cm (expression littérale, AN, résultat) et k_BT / ε0 ≈ 10¹² →
+#  zoom continu ×10¹¹ jusqu'aux niveaux, fenêtre dE = 10⁻⁶ k_BT (1,7 million de niveaux) → Σ ≈ ∫ ρ dE → à retenir.
+#  Couleurs d'accent : k et réseau (bleu), énergie (orange), nombre d'états (rose). Une seule classe Scene.
+# =====================================================================
+from manim import *
+import math
+import numpy as np
+
+config.background_color = "#111318"
+if config.frame_rate < 30:
+    config.frame_rate = 30
+
+# ---------- Couleurs (les mêmes dans les 3 vidéos) ----------
+KC = "#58C4DD"      # vecteur d'onde k, ondes, réseau de l'espace des k (bleu)
+EN = "#FF862F"      # énergie, niveaux (orange)
+NB = "#FF6F91"      # nombre d'états, Φ, ρ (rose)
+ABSO = "#F4D03F"    # mises en évidence (jaune)
+RES = "#3BE07A"     # résultats (vert)
+OR = "#E3B23C"      # cadres des expressions littérales (or)
+UNIT = "#C8C8C8"
+SOFT = "#9AA0A6"
+GRILLE = "#6B7280"
+LUEUR = "#FFB86B"
+ROUGE = "#FF5555"
+LARGEUR = 13.2
+
+
+# =====================================================================
+#  Outils de mise en forme (boîte à outils)
+# =====================================================================
+def tx(s, fs=28, c=WHITE, w=LARGEUR, bold=False):
+    t = Text(s, font_size=fs, color=c, weight=BOLD if bold else NORMAL, line_spacing=0.9)
+    if t.width > w:
+        t.scale_to_fit_width(w)
+    return t
+
+
+def mx(s, c=WHITE, fs=40):
+    return MathTex(s, color=c, font_size=fs)
+
+
+def row(*m, buff=0.18):
+    return VGroup(*m).arrange(RIGHT, buff=buff)
+
+
+def ajuster(m, w=LARGEUR, h=None):
+    if m.width > w:
+        m.scale_to_fit_width(w)
+    if h is not None and m.height > h:
+        m.scale_to_fit_height(h)
+    return m
+
+
+def txm(s, fs=26, c=WHITE, w=LARGEUR):
+    morceaux = s.split("$")
+    parts = []
+    for k, m in enumerate(morceaux):
+        if not m.strip():
+            continue
+        parts.append(MathTex(m, color=c, font_size=fs * 1.45) if k % 2 else Text(m.strip(), font_size=fs, color=c))
+    return ajuster(VGroup(*parts).arrange(RIGHT, buff=0.12), w)
+
+
+def contour(m, w=5):
+    m.set_stroke(BLACK, width=w, background=True)
+    return m
+
+
+def lueur(m, c=LUEUR, force=0.7, n=4, w=5):
+    g = VGroup()
+    for i in range(n, 0, -1):
+        cp = m.copy()
+        cp.clear_updaters()
+        cp.set_fill(opacity=0)
+        cp.set_stroke(c, width=w * i, opacity=min(1.0, 0.14 * force / i ** 0.6))
+        g.add(cp)
+    g.set_z_index(-1)
+    return g
+
+
+def _nb(v):
+    return ("%g" % v).replace("-", "{-}").replace(".", "{,}")
+
+
+def repere(xr, yr, xl, yl, centre, xlab, ylab, xnums=None, ynums=None, xticks=None, yticks=None, fs=22, c=GRILLE):
+    """Repère orienté et gradué (axes en bas et à gauche). Retourne VGroup(ax, decor)."""
+    ax = Axes(x_range=xr, y_range=yr, x_length=xl, y_length=yl, tips=False,
+              axis_config={"stroke_opacity": 0, "include_ticks": False})
+    ax.move_to(centre)
+    x0, x1, y0, y1 = xr[0], xr[1], yr[0], yr[1]
+    O = ax.c2p(x0, y0)
+    kw = dict(buff=0, color=c, stroke_width=2.5, tip_length=0.16, max_tip_length_to_length_ratio=0.5,
+              max_stroke_width_to_length_ratio=50)
+    fx = Arrow(O, ax.c2p(x1, y0) + RIGHT * 0.35, **kw)
+    fy = Arrow(O, ax.c2p(x0, y1) + UP * 0.3, **kw)
+    decor = VGroup(fx, fy)
+    for x in (xticks or []):
+        decor.add(Line(ax.c2p(x, y0) + DOWN * 0.06, ax.c2p(x, y0) + UP * 0.06, color=c, stroke_width=2))
+    for y in (yticks or []):
+        decor.add(Line(ax.c2p(x0, y) + LEFT * 0.06, ax.c2p(x0, y) + RIGHT * 0.06, color=c, stroke_width=2))
+    for x in (xnums or []):
+        decor.add(MathTex(_nb(x), color=SOFT, font_size=fs).next_to(ax.c2p(x, y0), DOWN, buff=0.14))
+    for y in (ynums or []):
+        decor.add(MathTex(_nb(y), color=SOFT, font_size=fs).next_to(ax.c2p(x0, y), LEFT, buff=0.14))
+    decor.add(MathTex(xlab, color=SOFT, font_size=fs + 2).next_to(fx.get_end(), RIGHT, buff=0.1))
+    decor.add(MathTex(ylab, color=SOFT, font_size=fs + 2).next_to(fy.get_end(), RIGHT, buff=0.12))
+    return VGroup(ax, decor)
+
+
+def axes_k(centre, demi_x, demi_y, labx=r"k_x", laby=r"k_y", c=GRILLE, fs=28):
+    """Axes de l'espace des k (croix fléchée centrée sur l'origine)."""
+    O = np.array(centre, dtype=float)
+    kw = dict(buff=0, color=c, stroke_width=2.5, tip_length=0.16, max_tip_length_to_length_ratio=0.5,
+              max_stroke_width_to_length_ratio=50)
+    fx = Arrow(O + LEFT * demi_x, O + RIGHT * (demi_x + 0.25), **kw)
+    fy = Arrow(O + DOWN * demi_y, O + UP * (demi_y + 0.25), **kw)
+    lx = MathTex(labx, color=SOFT, font_size=fs).next_to(fx.get_end(), DOWN, buff=0.12).shift(LEFT * 0.1)
+    ly = MathTex(laby, color=SOFT, font_size=fs).next_to(fy.get_end(), RIGHT, buff=0.12)
+    return VGroup(fx, fy, lx, ly)
+
+
+def opacite_bord(p, centre, rx, ry, marge=0.9):
+    """1 au centre d'un panneau, s'éteint vers ses bords (la série ne s'arrête jamais net)."""
+    dx = rx - abs(p[0] - centre[0])
+    dy = ry - abs(p[1] - centre[1])
+    return max(0.0, min(1.0, min(dx, dy) / marge))
+
+
+def reseau(centre, ax_, ay_, nx, ny, rx, ry, r=0.05, c=KC, marge=0.9):
+    """Points (ℓx, ℓy) de l'espace des k, pas ax_ et ay_, qui s'éteignent vers les bords du panneau.
+    Retourne (VGroup de points, liste des couples (ℓx, ℓy))."""
+    pts, idx = VGroup(), []
+    for i in range(-nx, nx + 1):
+        for j in range(-ny, ny + 1):
+            p = np.array(centre, dtype=float) + np.array([i * ax_, j * ay_, 0.0])
+            op = opacite_bord(p, centre, rx, ry, marge)
+            if op <= 0.02:
+                continue
+            d = Dot(p, radius=r, color=c).set_opacity(op)
+            d.op0 = op
+            pts.add(d)
+            idx.append((i, j))
+    return pts, idx
+
+
+def segment_dans_rect(u, c, O, x0, x1, y0, y1):
+    """Segment de la droite {r : u·(r − O) = c} découpé par le rectangle [x0, x1] × [y0, y1] (None si vide)."""
+    ux, uy = u
+    pts = []
+    if abs(uy) > 1e-9:
+        for x in (x0, x1):
+            y = O[1] + (c - ux * (x - O[0])) / uy
+            if y0 - 1e-9 <= y <= y1 + 1e-9:
+                pts.append((x, y))
+    if abs(ux) > 1e-9:
+        for y in (y0, y1):
+            x = O[0] + (c - uy * (y - O[1])) / ux
+            if x0 - 1e-9 <= x <= x1 + 1e-9:
+                pts.append((x, y))
+    uniq = []
+    for p in pts:
+        if all(abs(p[0] - q[0]) + abs(p[1] - q[1]) > 1e-6 for q in uniq):
+            uniq.append(p)
+    if len(uniq) < 2:
+        return None
+    a, b = max(((p, q) for p in uniq for q in uniq), key=lambda pq: (pq[0][0] - pq[1][0]) ** 2 + (pq[0][1] - pq[1][1]) ** 2)
+    if (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 < 1e-6:
+        return None
+    return [a[0], a[1], 0], [b[0], b[1], 0]
+
+
+def fronts(kx, ky, rect, O=None, phi=0.0, c=KC, sw=3.0, creux=True):
+    """Fronts d'onde de e^{i(k·(r−O) − φ)} dans un rectangle (x0, x1, y0, y1) :
+    crêtes (phase multiple de 2π) en trait plein, creux (phase π) en trait fin estompé."""
+    x0, x1, y0, y1 = rect
+    O = (x0, y0) if O is None else O
+    k = math.hypot(kx, ky)
+    g = VGroup()
+    if k < 1e-6:
+        return g
+    u = (kx / k, ky / k)
+    coins = [(x0, y0), (x0, y1), (x1, y0), (x1, y1)]
+    proj = [u[0] * (p[0] - O[0]) + u[1] * (p[1] - O[1]) for p in coins]
+    lam = 2 * PI / k
+    m0 = math.floor((min(proj) * k + phi) / (2 * PI)) - 1
+    m1 = math.ceil((max(proj) * k + phi) / (2 * PI)) + 1
+    for m in range(m0, m1 + 1):
+        for demi, est_creux in ((0.0, False), (0.5, True)):
+            if est_creux and not creux:
+                continue
+            cc = ((m + demi) * 2 * PI - phi) / k
+            s = segment_dans_rect(u, cc, O, x0, x1, y0, y1)
+            if s is None:
+                continue
+            if est_creux:
+                g.add(Line(*s, color=c, stroke_width=sw * 0.45, stroke_opacity=0.35))
+            else:
+                g.add(Line(*s, color=c, stroke_width=sw))
+    return g
+
+
+def fleche(a, b, c=WHITE, sw=4, tip=0.2):
+    return Arrow(a, b, buff=0, color=c, stroke_width=sw, tip_length=tip, max_tip_length_to_length_ratio=0.35,
+                 max_stroke_width_to_length_ratio=50)
+
+
+def fleche_vide(p, c=WHITE):
+    """Point d'appui quand une flèche a une longueur nulle."""
+    return Dot(p, radius=0.001, color=c).set_opacity(0)
+
+
+def accolade(m, s, direction=DOWN, c=WHITE, fs=30):
+    b = Brace(m, direction, buff=0.08, color=SOFT)
+    t = MathTex(s, color=c, font_size=fs)
+    b.put_at_tip(t)
+    return VGroup(b, t)
+
+
+# =====================================================================
+class Base(Scene):
+    TITRE = ""
+
+    def p(self, *anims, rt=1.0, **kw):
+        self.play(*anims, run_time=rt, **kw)
+        self.t += rt
+
+    def pause(self, d):
+        if d > 0:
+            self.wait(d)
+            self.t += d
+
+    def demarrer(self):
+        self.t = 0.0
+        self.sous_titre = None
+        self.hdr = tx(self.TITRE, 22, SOFT).to_corner(UL, buff=0.56)
+        self.add(self.hdr)
+
+    def vider(self, rt=0.8, garder=()):
+        proteges = set()
+        for g in (self.hdr, self.sous_titre, *garder):
+            if g is not None:
+                proteges.update(id(x) for x in g.get_family())
+        mobs = [m for m in self.mobjects if id(m) not in proteges]
+        for m in mobs:
+            for x in m.get_family():
+                x.clear_updaters()
+        if mobs:
+            self.p(*[FadeOut(m) for m in mobs], rt=rt)
+        for m in mobs:
+            self.remove(m)
+
+    def sortir(self, *mobs, rt=0.6):
+        fam = set()
+        for t in self.mobjects:
+            fam.update(id(x) for x in t.get_family())
+        anims, vus = [], set()
+        for m in mobs:
+            ids = set(id(x) for x in m.get_family())
+            cibles = [t for t in self.mobjects if id(t) in ids]
+            if not cibles and id(m) in fam:
+                cibles = [m]
+            for c_ in cibles:
+                if id(c_) not in vus:
+                    vus.add(id(c_))
+                    for x in c_.get_family():
+                        x.clear_updaters()
+                    anims.append(FadeOut(c_))
+        if anims:
+            self.p(*anims, rt=rt)
+
+    def ligne(self, s, fs):
+        return txm(s, fs, WHITE, w=12.6) if "$" in s else tx(s, fs, WHITE, w=12.6)
+
+    def dire(self, s, rt=0.6, lire=None, fs=25):
+        """Sous-titre (deux lignes au-delà de 78 caractères). lire : temps laissé pour lire."""
+        brut = s.replace("$", "")
+        if len(brut) > 78:
+            dedans, coupes = False, []
+            for k, ch in enumerate(s):
+                if ch == "$":
+                    dedans = not dedans
+                elif ch == " " and not dedans:
+                    coupes.append(k)
+            k = min(coupes, key=lambda c: abs(len(s[:c].replace("$", "")) - len(brut) / 2)) if coupes else None
+            t = VGroup(self.ligne(s[:k], fs), self.ligne(s[k + 1:], fs)).arrange(DOWN, buff=0.12) if k else self.ligne(s, fs)
+        else:
+            t = self.ligne(s, fs)
+        fond = SurroundingRectangle(t, color=SOFT, buff=0.18, corner_radius=0.12, stroke_width=1.5)
+        fond.set_fill("#1B1F27", opacity=0.92)
+        g = VGroup(fond, t).to_edge(DOWN, buff=0.4).set_z_index(10)
+        anims = [FadeIn(g, shift=UP * 0.12)]
+        if self.sous_titre is not None:
+            anims.append(FadeOut(self.sous_titre, shift=UP * 0.12))
+        self.p(*anims, rt=rt)
+        self.sous_titre = g
+        lire = max(1.6, 0.06 * len(brut)) if lire is None else max(lire, 0.035 * len(brut))
+        self.pause(lire)
+        return g
+
+    def effacer_sous_titre(self, rt=0.4):
+        if self.sous_titre is not None:
+            self.p(FadeOut(self.sous_titre), rt=rt)
+            self.sous_titre = None
+
+    def encadre(self, m, c=OR, rt=0.6, buff=0.15):
+        r = SurroundingRectangle(m, color=c, buff=buff, stroke_width=2.5)
+        self.p(Create(r), rt=rt)
+        return r
+
+    def entourer(self, m, c=ABSO, rt=0.6, buff=0.12):
+        r = SurroundingRectangle(m, color=c, buff=buff, stroke_width=2)
+        self.p(Create(r), rt=rt)
+        return r
+
+    def designer(self, m, c=ABSO, rt=0.8):
+        self.p(Indicate(m, scale_factor=1.1, color=c), rt=rt)
+
+    def grossir(self, m, f=1.25, rt=0.8):
+        self.p(m.animate(rate_func=there_and_back).scale(f), rt=rt)
+
+    def briller(self, m, c=LUEUR, force=1.0, periode=2.4, rt=0.8):
+        g = lueur(m, c, 0.7 * force)
+        base = [x.get_stroke_opacity() for x in g]
+        horloge = [0.0]
+
+        def pulser(x, dt):
+            horloge[0] += dt
+            f = 0.78 + 0.22 * math.sin(2 * PI * horloge[0] / periode)
+            for y, b in zip(x, base):
+                y.set_stroke(opacity=b * f)
+        g.add_updater(pulser)
+        self.p(FadeIn(g), rt=rt)
+        return g
+
+    def deduire(self, a, b, rt=1.4):
+        self.p(TransformMatchingTex(a, b, path_arc=-20 * DEGREES), rt=rt)
+
+    def retenir(self, lignes, suite, garder_k=None):
+        """Écran « À retenir » : formule colorée à gauche, idée à droite."""
+        self.dire("À retenir.", lire=0.6)
+        groupes = []
+        n = len(lignes)
+        pas = min(0.95, 4.8 / max(n, 1))
+        for i, (f, t, c) in enumerate(lignes):
+            y = 2.3 - pas * i
+            gf = mx(f, c, 34)
+            ajuster(gf, 4.6, pas * 0.85)
+            gf.move_to([-3.6, y, 0])
+            gt = (txm(t, 20, WHITE, w=6.6) if "$" in t else tx(t, 20, WHITE, w=6.6)).move_to([3.0, y, 0]).align_to([-0.6, 0, 0], LEFT)
+            self.p(FadeIn(gf, shift=RIGHT * 0.1), FadeIn(gt), rt=0.6)
+            groupes.append(VGroup(gf, gt))
+            self.pause(1.4)
+        self.dire(suite, lire=2.6)
+        if garder_k is not None:
+            self.p(*[g.animate.set_opacity(0.25) for k, g in enumerate(groupes) if k not in garder_k], rt=0.6)
+            self.entourer(VGroup(*[groupes[k] for k in garder_k]), buff=0.15)
+        self.pause(2.5)
+        self.effacer_sous_titre()
+        self.pause(3.0)
+
+
+class Nombre(DecimalNumber):
+    """Nombre qui défile, avec une virgule décimale (format français)."""
+
+    def __init__(self, *a, **k):
+        k.setdefault("group_with_commas", False)
+        super().__init__(*a, **k)
+
+    def _string_to_mob(self, string, mob_class=None, **kw):
+        m = super()._string_to_mob("{,}" if string == "." else string, mob_class, **kw)
+        m.est_virgule = (string == ".")
+        return m
+
+    def _set_submobjects_from_number(self, number):
+        super()._set_submobjects_from_number(number)
+        for s in self.submobjects:
+            if getattr(s, "est_virgule", False):
+                s.shift(DOWN * s.height * 0.45)
+
+
+# =====================================================================
+#  Vidéo 2 / 3 : l'espace des k et les niveaux d'énergie
+# =====================================================================
+def somme_3_carres(n):
+    """Vrai si n est une somme de 3 carrés (Legendre : n n'est pas de la forme 4^a(8b+7))."""
+    while n > 0 and n % 4 == 0:
+        n //= 4
+    return n % 8 != 7
+
+
+HB, ME, LB, KB, TEMP = 1.055e-34, 9.11e-31, 1.00e-2, 1.38e-23, 300.0
+EPS0 = 2 * math.pi ** 2 * HB ** 2 / (ME * LB ** 2)
+KT = KB * TEMP
+N0 = int(KT / EPS0)
+
+
+class EspaceK(Base):
+    TITRE = "Prépa · Physique statistique · Particule libre dans une boîte 2/3 : l'espace des k et les niveaux"
+
+    def construct(self):
+        self.demarrer()
+        self.rappel()
+        self.agrandir()
+        self.energie()
+        self.ordre_grandeur()
+        self.zoom()
+        self.retenir(
+            [
+                (r"\frac{2\pi}{L}", "pas du réseau : il se resserre quand la boîte grandit", KC),
+                (r"\frac{(2\pi)^3}{V}", "volume d'une maille : seul compte le volume V", KC),
+                (r"E=\varepsilon_0\,(\ell_x^2+\ell_y^2+\ell_z^2)", "l'énergie se lit sur la distance à l'origine", EN),
+                (r"g(E)", "un niveau peut contenir plusieurs états : on compte les états", NB),
+                (r"\varepsilon_0\approx 10^{-12}\,k_BT", "électron dans 1 cm : niveaux indiscernables", EN),
+                (r"\sum_{(\ell)} f(E_\ell)\approx\int f(E)\,\rho(E)\,\mathrm{d}E", "d'où l'intérêt de la densité d'états", NB),
+            ],
+            "Prochaine vidéo : compter les points du réseau, et en déduire $\\rho(E)$.",
+            garder_k=(2, 5),
+        )
+
+    # ---------------- 0. Rappel ----------------
+    def rappel(self):
+        Lx, Ly = 4.4, 3.0
+        x0, y0 = -5.7, -1.3
+        rect = (x0, x0 + Lx, y0, y0 + Ly)
+        boite = Rectangle(width=Lx, height=Ly, stroke_color=WHITE, stroke_width=3).move_to([x0 + Lx / 2, y0 + Ly / 2, 0])
+        F = fronts(2 * 2 * PI / Lx, 1 * 2 * PI / Ly, rect, sw=2.6)
+        C = np.array([3.4, 0.35, 0.0])
+        axp, ayp = 2.6 / Lx, 2.6 / Ly
+        ak = axes_k(C, 2.9, 2.45)
+        pts, idx = reseau(C, axp, ayp, 5, 3, 2.95, 2.5, r=0.055)
+        P_ = C + np.array([2 * axp, ayp, 0])
+        fl = fleche(C, P_, KC, 4, 0.16)
+        ce = Circle(radius=0.14, color=ABSO, stroke_width=3).move_to(P_)
+        lab = contour(mx(r"(2,\,1)", ABSO, 30)).next_to(P_, UR, buff=0.06)
+        self.p(Create(boite), FadeIn(F), FadeIn(ak), FadeIn(pts), rt=1.0)
+        self.p(GrowArrow(fl), Create(ce), FadeIn(lab), rt=0.8)
+        self.dire("Rappel : un état de la particule = une onde plane dans la boîte = un point $(\\ell_x, \\ell_y)$ du réseau des $\\vec k$.", lire=2.4)
+        self.dire("Deux questions dans cette vidéo : que devient ce réseau pour une boîte macroscopique ? Et où lire l'énergie d'un état ?", lire=2.4)
+        self.vider()
+
+    # ---------------- 1. La boîte grandit, le réseau se resserre ----------------
+    def agrandir(self):
+        Lxt, Lyt = ValueTracker(2.0), ValueTracker(2.0)
+        Cb = np.array([-3.7, 0.2, 0.0])
+        C = np.array([3.3, 0.2, 0.0])
+        rx, ry, c0 = 3.05, 2.45, 2.4
+
+        def boite():
+            return Rectangle(width=Lxt.get_value(), height=Lyt.get_value(), stroke_color=WHITE, stroke_width=3).move_to(Cb)
+
+        def points():
+            ax_, ay_ = c0 / Lxt.get_value(), c0 / Lyt.get_value()
+            g = VGroup()
+            nx, ny = int(rx / ax_) + 1, int(ry / ay_) + 1
+            for i in range(-nx, nx + 1):
+                for j in range(-ny, ny + 1):
+                    p = C + np.array([i * ax_, j * ay_, 0])
+                    op = opacite_bord(p, C, rx, ry, 0.8)
+                    if op > 0.02:
+                        g.add(Dot(p, radius=0.05, color=KC).set_opacity(op))
+            return g
+
+        def maille():
+            ax_, ay_ = c0 / Lxt.get_value(), c0 / Lyt.get_value()
+            return Rectangle(width=ax_, height=ay_, stroke_color=ABSO, stroke_width=2.5).move_to(C + np.array([ax_ / 2, ay_ / 2, 0]))
+        B = always_redraw(boite)
+        P = always_redraw(points)
+        ak = axes_k(C, rx - 0.05, ry - 0.05)
+        aL = always_redraw(lambda: accolade(B, r"L_x", DOWN, SOFT, 30))
+        aLy = always_redraw(lambda: accolade(B, r"L_y", LEFT, SOFT, 30))
+        self.p(FadeIn(B), FadeIn(aL), FadeIn(aLy), FadeIn(ak), FadeIn(P), rt=1.0)
+        nL = Nombre(1.0, num_decimal_places=2, font_size=34, color=WHITE)
+        nA = Nombre(1.0, num_decimal_places=2, font_size=34, color=KC)
+        lL = row(mx(r"L\ \times", WHITE, 34), nL, buff=0.12)
+        lA = row(mx(r"\tfrac{2\pi}{L}\ \times", KC, 34), nA, buff=0.12)
+        lect = VGroup(lL, lA).arrange(RIGHT, buff=0.8).move_to([-3.9, 2.75, 0])
+        nL.add_updater(lambda m: m.set_value(Lxt.get_value() / 2.0))
+        nA.add_updater(lambda m: m.set_value(2.0 / Lxt.get_value()))
+        self.p(FadeIn(lect), rt=0.6)
+        self.dire("Que devient le réseau quand la boîte grandit ? Le pas entre deux points vaut $2\\pi/L$ : il est inversement proportionnel à L.",
+                  lire=0.6)
+        self.p(Lxt.animate.set_value(4.0), Lyt.animate.set_value(4.0), rt=6.0)
+        self.dire("Boîte 2 fois plus grande : points 2 fois plus serrés, donc 4 fois plus nombreux dans une même région (8 fois en 3D).", lire=2.4)
+        self.dire("Pour une boîte macroscopique, le pas est minuscule : le réseau ressemble à un continuum. Mais chaque point reste un état distinct.",
+                  lire=2.6)
+        M = always_redraw(maille)
+        self.p(Create(M), rt=0.6)
+        fm = mx(r"\text{aire de la maille} = \frac{2\pi}{L_x}\cdot\frac{2\pi}{L_y} = \frac{(2\pi)^2}{L_xL_y}", WHITE, 34)
+        fm.move_to([-3.5, 2.55, 0])
+        nL.clear_updaters()
+        nA.clear_updaters()
+        self.p(FadeOut(lect), rt=0.4)
+        self.dire("Si $L_y$ diffère de $L_x$, le réseau devient rectangulaire. La maille (en jaune) a pour aire $(2\\pi)^2/(L_xL_y)$.", lire=0.4)
+        self.p(Lyt.animate.set_value(2.6), rt=3.0)
+        self.p(Write(fm), rt=1.0)
+        f3 = mx(r"\text{en 3D : } \frac{2\pi}{L_x}\cdot\frac{2\pi}{L_y}\cdot\frac{2\pi}{L_z} = \frac{(2\pi)^3}{V}", WHITE, 34).move_to([-3.5, 2.55, 0])
+        self.p(FadeOut(fm, shift=UP * 0.2), FadeIn(f3, shift=UP * 0.2), rt=1.0)
+        self.dire("En 3D, la maille a pour volume $(2\\pi)^3/V$. Seul le volume de la boîte compte, pas sa forme : c'est ce qui servira au comptage.",
+                  lire=2.6)
+        self.vider()
+
+    # ---------------- 2. L'énergie : la distance à l'origine ----------------
+    def energie(self):
+        C = np.array([-3.4, 0.2, 0.0])
+        a = 0.5
+        rx, ry = 3.0, 2.45
+        ak = axes_k(C, rx - 0.05, ry - 0.05)
+        pts, idx = reseau(C, a, a, 6, 5, rx, ry, r=0.055)
+        self.p(FadeIn(ak), FadeIn(pts), rt=0.8)
+        acc = BraceBetweenPoints(C + DOWN * 0.08, C + RIGHT * a + DOWN * 0.08, direction=DOWN, color=SOFT)
+        lacc = contour(mx(r"\frac{2\pi}{L}", SOFT, 26)).next_to(acc, DOWN, buff=0.05)
+        self.p(FadeIn(acc), FadeIn(lacc), rt=0.5)
+        self.dire("Boîte carrée de côté L. Où lire l'énergie d'un état sur ce réseau ?", lire=1.6)
+        e1 = mx(r"E = \frac{\hbar^2 k^2}{2m}", EN, 40)
+        e2 = mx(r"k^2 = \left(\frac{2\pi}{L}\right)^2(\ell_x^2+\ell_y^2)", KC, 40)
+        e3 = mx(r"E = \varepsilon_0\,(\ell_x^2+\ell_y^2)", EN, 46)
+        e4 = mx(r"\varepsilon_0 = \frac{2\pi^2\hbar^2}{mL^2}", EN, 40)
+        page = VGroup(e1, e2, VGroup(e3, e4).arrange(DOWN, buff=0.35)).arrange(DOWN, buff=0.45).move_to([3.4, 0.6, 0])
+        self.p(Write(e1), rt=0.8)
+        self.p(Write(e2), rt=0.8)
+        self.dire("L'énergie ne dépend que de k, la distance du point à l'origine : $E = \\hbar^2k^2/2m$, avec $k^2 = (2\\pi/L)^2(\\ell_x^2+\\ell_y^2)$.",
+                  lire=2.6)
+        self.p(Write(e3), Write(e4), rt=1.0)
+        cad = self.encadre(e3)
+        self.dire("D'où $E = \\varepsilon_0\\,(\\ell_x^2+\\ell_y^2)$. En 3D, on ajoute $\\ell_z^2$, avec le même $\\varepsilon_0$.", lire=2.2)
+        # cercles d'iso-énergie
+        def sur_cercle(n):
+            return [k for k, (i, j) in enumerate(idx) if i * i + j * j == n]
+        self.sortir(e1, e2, rt=0.5)
+        self.p(VGroup(e3, cad, e4).animate.scale(0.75).move_to([5.25, 1.0, 0]), rt=0.8)
+        cercle5 = Circle(radius=math.sqrt(5) * a, color=EN, stroke_width=3).move_to(C)
+        self.p(Create(cercle5), rt=1.0)
+        self.p(*[pts[k].animate.set_color(EN).scale(1.6) for k in sur_cercle(5)], rt=0.8)
+        g5 = contour(mx(r"8\ \text{états}", EN, 32)).next_to(cercle5, UR, buff=-0.05)
+        self.p(FadeIn(g5), rt=0.5)
+        self.dire("Même distance, même énergie : les points sur un cercle centré en O sont des états d'énergie égale. Sur ce cercle-ci, 8 états.",
+                  lire=2.6)
+        self.p(FadeOut(cercle5), FadeOut(g5), *[pts[k].animate.set_color(KC).scale(1 / 1.6) for k in sur_cercle(5)], rt=0.6)
+        # diagramme des niveaux
+        X0, Y0, h = 1.35, -2.05, 0.29
+        nmax = 13
+        axeE = fleche([X0, Y0 - 0.1, 0], [X0, Y0 + h * nmax + 0.45, 0], GRILLE, 2.5, 0.16)
+        lE = mx(r"E/\varepsilon_0", SOFT, 28).next_to(axeE.get_end(), RIGHT, buff=0.12)
+        tks = VGroup(*[Line([X0 - 0.06, Y0 + h * n, 0], [X0 + 0.06, Y0 + h * n, 0], color=GRILLE, stroke_width=2) for n in range(nmax + 1)])
+        self.p(GrowArrow(axeE), FadeIn(lE), FadeIn(tks), rt=0.8)
+        niveaux = sorted(set(i * i + j * j for (i, j) in idx if i * i + j * j <= nmax))
+        traits, nums = VGroup(), VGroup()
+        for n in niveaux:
+            traits.add(Line([X0 + 0.15, Y0 + h * n, 0], [X0 + 2.6, Y0 + h * n, 0], color=EN, stroke_width=2.5))
+            nums.add(mx(str(n), SOFT, 20).next_to([X0, Y0 + h * n, 0], LEFT, buff=0.14))
+        self.dire("Faisons tomber chaque point sur un axe des énergies, à la hauteur $\\ell_x^2+\\ell_y^2$ (en unités de $\\varepsilon_0$).", lire=0.6)
+        copies = VGroup()
+        for kn, n in enumerate(niveaux):
+            ks = sur_cercle(n)
+            cibles = [np.array([X0 + 0.32 + 0.24 * q, Y0 + h * n + 0.1, 0]) for q in range(len(ks))]
+            cs = [pts[k].copy().set_opacity(1) for k in ks]
+            self.p(Create(traits[kn]), FadeIn(nums[kn]),
+                   *[cs[q].animate.move_to(cibles[q]).set_color(EN) for q in range(len(ks))], rt=0.8 if n < 6 else 0.6)
+            copies.add(*cs)
+        self.dire("Certains niveaux n'existent pas : aucun point n'a $\\ell_x^2+\\ell_y^2 = 3$, 6 ou 7. À petite échelle, le spectre est irrégulier.",
+                  lire=2.6)
+        i5 = niveaux.index(5)
+        rect5 = SurroundingRectangle(VGroup(traits[i5], *[c for c in copies if abs(c.get_center()[1] - (Y0 + h * 5 + 0.1)) < 0.01]),
+                                     color=ABSO, buff=0.08, stroke_width=2)
+        self.p(Create(rect5), rt=0.6)
+        self.dire("Un niveau (un trait) peut contenir plusieurs états (des points) : c'est sa dégénérescence, ici g = 8.", lire=2.2)
+        self.dire("Attention : la densité d'états $\\rho(E)$ compte les états, pas les niveaux.", lire=2.0)
+        self.vider()
+
+    # ---------------- 3. Ordre de grandeur de ε0 ----------------
+    def ordre_grandeur(self):
+        self.dire("Combien vaut $\\varepsilon_0$ ? Prenons un électron dans une boîte cubique de 1 cm de côté.", lire=1.6)
+        d1 = MathTex(r"m = ", r"9{,}11\times10^{-31}\ \mathrm{kg}", font_size=32)
+        d2 = MathTex(r"L = 1{,}00\ \mathrm{cm} = ", r"1{,}00\times10^{-2}\ \mathrm{m}", font_size=32)
+        d3 = MathTex(r"\hbar = ", r"1{,}055\times10^{-34}\ \mathrm{J\cdot s}", font_size=32)
+        dons = VGroup(d1, d2, d3).arrange(DOWN, aligned_edge=LEFT, buff=0.25)
+        cad_d = SurroundingRectangle(dons, color=SOFT, buff=0.25, corner_radius=0.12, stroke_width=1.5)
+        tit = tx("Données (électron, boîte cubique)", 18, SOFT).next_to(cad_d, UP, buff=0.1).align_to(cad_d, LEFT)
+        carte = VGroup(tit, cad_d, dons)
+        carte.move_to([0, 0, 0]).to_edge(LEFT, buff=0.6).set_y(1.6)
+        self.p(FadeIn(carte), rt=0.8)
+        E = mx(r"\varepsilon_0 = \frac{2\pi^2\hbar^2}{mL^2}", EN, 46)
+        AN = MathTex(r"\varepsilon_0 = \frac{2\pi^2\times(", r"1{,}055\times10^{-34}\ \mathrm{J\cdot s}", r")^2}{",
+                     r"9{,}11\times10^{-31}\ \mathrm{kg}", r"\times(", r"1{,}00\times10^{-2}\ \mathrm{m}", r")^2}", font_size=36)
+        AN[0][0:2].set_color(EN)
+        R = MathTex(r"\varepsilon_0 = ", r"2{,}41\times10^{-33}\ \mathrm{J}", font_size=46)
+        R[0][0:2].set_color(EN)
+        R[1].set_color(RES)
+        page = VGroup(E, AN, R).arrange(DOWN, aligned_edge=LEFT, buff=0.95)
+        x_g = carte.get_right()[0] + 0.6
+        ajuster(page, 6.7 - x_g, 5.0)
+        page.move_to([0, 0, 0]).align_to([x_g, 0, 0], LEFT).align_to([0, 2.35, 0], UP)
+        lab_e = tx("Expression littérale", 16, OR).next_to(E, UP, buff=0.25).align_to(E, LEFT)
+        self.p(FadeIn(lab_e), Write(E), rt=1.0)
+        cE = self.encadre(E)
+        lab_a = tx("Application numérique", 16, SOFT).next_to(AN, UP, buff=0.25).align_to(AN, LEFT)
+        self.p(FadeIn(lab_a), Write(AN[0]), Write(AN[2]), Write(AN[4]), Write(AN[6]), rt=1.0)
+        self.p(TransformFromCopy(d3[1], AN[1], path_arc=-60 * DEGREES), rt=0.9)
+        self.p(TransformFromCopy(d1[1], AN[3], path_arc=-60 * DEGREES), rt=0.9)
+        self.p(TransformFromCopy(d2[1], AN[5], path_arc=-60 * DEGREES), rt=0.9)
+        self.p(Write(R), rt=1.0)
+        gl = self.briller(R[1])
+        self.dire("Résultat : $\\varepsilon_0 = 2{,}41\\times10^{-33}$ J, soit $1{,}5\\times10^{-14}$ eV. Comparons à l'énergie d'agitation thermique.", lire=2.4)
+        self.vider(garder=())
+        K1 = MathTex(r"k_BT = ", r"1{,}38\times10^{-23}\ \mathrm{J\cdot K^{-1}}", r"\times", r"300\ \mathrm{K}", font_size=42)
+        K2 = MathTex(r"k_BT = ", r"4{,}14\times10^{-21}\ \mathrm{J}", font_size=42)
+        K3 = MathTex(r"\frac{k_BT}{\varepsilon_0} = \frac{4{,}14\times10^{-21}\ \mathrm{J}}{2{,}41\times10^{-33}\ \mathrm{J}} = ",
+                     r"1{,}7\times10^{12}", font_size=42)
+        K2[1].set_color(RES)
+        K3[1].set_color(RES)
+        pg = VGroup(K1, K2, K3).arrange(DOWN, aligned_edge=LEFT, buff=0.6).move_to([0, 0.5, 0])
+        self.p(Write(K1), rt=1.0)
+        self.p(Write(K2), rt=0.8)
+        self.p(Write(K3), rt=1.2)
+        self.briller(K3[1])
+        self.dire("À 300 K, l'agitation thermique vaut 1 700 milliards de fois l'écart entre deux niveaux. Essayons de le voir.", lire=2.4)
+        self.vider()
+
+    # ---------------- 4. Zoom sur l'axe des énergies ----------------
+    def zoom(self):
+        z = ValueTracker(0.0)
+        XA, XB, Y = -5.6, 5.6, 0.4
+        largeur = XB - XA
+
+        def fenetre():
+            W = 2 * KT * 10 ** (-z.get_value())
+            return KT - W / 2, W
+
+        def niveaux():
+            lo, W = fenetre()
+            nb = W / EPS0
+            g = VGroup()
+            op_bande = max(0.0, min(1.0, (nb - 40) / 40))
+            if op_bande > 0:
+                g.add(Rectangle(width=largeur, height=0.8, stroke_width=0, fill_color=EN, fill_opacity=0.55 * op_bande).move_to([0, Y, 0]))
+            if nb < 80:
+                op_l = 1 - op_bande
+                n1, n2 = math.ceil(lo / EPS0), math.floor((lo + W) / EPS0)
+                for n in range(n1, n2 + 1):
+                    if not somme_3_carres(n):
+                        continue
+                    x = XA + (n * EPS0 - lo) / W * largeur
+                    g.add(Line([x, Y - 0.4, 0], [x, Y + 0.4, 0], color=EN, stroke_width=3, stroke_opacity=op_l))
+            return g
+        axe = fleche([XA - 0.2, Y - 0.6, 0], [XB + 0.3, Y - 0.6, 0], GRILLE, 2.5, 0.16)
+        lE = mx("E", SOFT, 30).next_to(axe.get_end(), DOWN, buff=0.12)
+        tc = Line([0, Y - 0.68, 0], [0, Y - 0.52, 0], color=GRILLE, stroke_width=2)
+        lkt = mx(r"k_BT", SOFT, 28).next_to(tc, DOWN, buff=0.12)
+        N = always_redraw(niveaux)
+        nz = Nombre(0.0, num_decimal_places=1, font_size=30, color=WHITE)
+        lz = row(tx("grossissement :", 24, WHITE), mx(r"\times\,10", WHITE, 38), nz, buff=0.1)
+        nz.next_to(lz[1], RIGHT, buff=0.04).align_to(lz[1], UP).shift(UP * 0.18)
+        lz.move_to([0, 2.3, 0])
+        nz.add_updater(lambda m: m.set_value(z.get_value()))
+        self.p(GrowArrow(axe), FadeIn(lE), FadeIn(tc), FadeIn(lkt), FadeIn(N), FadeIn(lz), rt=1.0)
+        self.dire("L'axe des énergies, autour de $k_BT$ : à notre échelle, les niveaux forment une bande continue.", lire=0.6)
+        self.dire("Zoomons, de plus en plus : chaque seconde, l'échelle est multipliée par 10.", lire=0.4)
+        self.p(z.animate.set_value(11.2), rt=12.0, rate_func=linear)
+        self.dire("Il faut grossir 10¹¹ fois pour séparer les niveaux, espacés de $\\varepsilon_0$ (en 3D, presque tous les entiers sont atteints).",
+                  lire=2.6)
+        self.dire("Revenons en arrière, à un grossissement d'un million : une fenêtre imperceptible à notre échelle.", lire=0.4)
+        self.p(z.animate.set_value(6.0), rt=5.0, rate_func=linear)
+        nz.clear_updaters()
+        dE = Rectangle(width=largeur / 2, height=1.1, stroke_color=ABSO, stroke_width=2.5).move_to([0, Y, 0])
+        ldE = mx(r"\mathrm{d}E = 10^{-6}\,k_BT", ABSO, 36).next_to(dE, UP, buff=0.15)
+        self.p(Create(dE), FadeIn(ldE), rt=0.8)
+        info = VGroup(
+            row(tx("Niveaux dans dE :", 24, WHITE), mx(r"\frac{\mathrm{d}E}{\varepsilon_0}\approx 1{,}7\times10^{6}", EN, 36), buff=0.2),
+            row(tx("États dans dE :", 24, WHITE), mx(r"\approx 1{,}4\times10^{13}", NB, 36), buff=0.2),
+        ).arrange(DOWN, aligned_edge=LEFT, buff=0.3).move_to([0, -1.55, 0])
+        self.p(FadeIn(info[0]), rt=0.6)
+        self.dire("Cette fenêtre contient encore 1,7 million de niveaux…", lire=1.6)
+        self.p(FadeIn(info[1]), rt=0.6)
+        self.dire("… et environ $1{,}4\\times10^{13}$ états, car chaque niveau est très dégénéré (le calcul de ρ viendra dans la vidéo 3).", lire=2.6)
+        self.vider()
+        c1 = row(mx(r"\mathrm{d}E \ll \delta_0 E", WHITE, 44), tx("imperceptible à l'échelle macroscopique", 24, SOFT), buff=0.5)
+        c2 = row(mx(r"\mathrm{d}E \gg \varepsilon_0", WHITE, 44), tx("contient un très grand nombre de niveaux", 24, SOFT), buff=0.5)
+        cs = VGroup(c1, c2).arrange(DOWN, aligned_edge=LEFT, buff=0.45).move_to([0, 1.6, 0])
+        self.p(FadeIn(c1), rt=0.6)
+        self.p(FadeIn(c2), rt=0.6)
+        self.dire("Les deux exigences sur dE sont donc compatibles pour une boîte macroscopique.", lire=1.8)
+        S = mx(r"\sum_{(\ell)} f(E_\ell)\ \approx\ \int_{E_0}^{+\infty} f(E)\,\rho(E)\,\mathrm{d}E", WHITE, 56).move_to([0, -0.9, 0])
+        self.p(Write(S), rt=1.4)
+        self.encadre(S)
+        self.dire("Si f varie peu sur dE, on peut remplacer la somme sur les états par une intégrale pondérée par la densité d'états.", lire=2.4)
+        self.vider()
