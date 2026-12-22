@@ -2,8 +2,9 @@
 #  PRÉPA – Physique statistique : température, pression, potentiel chimique, trois pentes d'une même fonction S(E, V, N).
 #  (Diu et al., Éléments de physique statistique, chap. II, § III, p. 156 à 171.)
 #  Vidéo autonome sous-titrée, sans son, en 6 parties :
-#  1. Trois échanges simulés (énergie, volume, particules) : qu'est-ce qui décide du sens ?
-#  2. Un petit système (5 cases, 2 particules, 2 grains d'énergie) : ses 30 états dessinés, Ω, S = k ln Ω,
+#  1. Trois cloisons, d'abord concrètement (plaque de cuivre à l'échelle des atomes, disque de cuivre mobile, plaque percée),
+#     puis trois échanges simulés (énergie, volume, particules) : qu'est-ce qui décide du sens ?
+#  2. Un petit système, réalisé par des atomes posés sur un cristal (5 cases, 2 particules, 2 grains d'énergie) : ses 30 états dessinés, Ω, S = k ln Ω,
 #     et le tableau de bord E, V, N avec ses cadenas.
 #  3. Température, 4. Pression, 5. Potentiel chimique, toujours dans le même ordre : le geste (une variable poussée, deux
 #     bloquées), le compte (30 → 40, 45, 60), la pente (un pas énorme qui rétrécit), l'échange (bilan d'entropie puis
@@ -658,6 +659,52 @@ def a_gauche(m, x, y):
     return m.move_to([0, y, 0]).align_to([x, 0, 0], LEFT)
 
 
+# ---------- Les cloisons, concrètement ----------
+def voyants(passe, centre=(5.05, 2.62, 0)):
+    """E, V, N pour une cloison : double flèche si la grandeur passe d'un côté à l'autre, cadenas si elle est bloquée."""
+    g = VGroup()
+    for k, l in enumerate("EVN"):
+        ok = l in passe
+        o = np.array(centre, dtype=float) + RIGHT * 1.12 * (k - 1)
+        r = RoundedRectangle(corner_radius=0.1, width=1.0, height=0.62, stroke_width=2.5 if ok else 1.5,
+                             stroke_color=ABSO if ok else GRILLE, fill_color="#1B1F27", fill_opacity=1).move_to(o)
+        ic = DoubleArrow(o + RIGHT * 0.02, o + RIGHT * 0.45, buff=0, color=ABSO, stroke_width=4, tip_length=0.13,
+                         max_tip_length_to_length_ratio=0.5) if ok else cadenas(o + RIGHT * 0.24)
+        g.add(VGroup(r, mx(l, COUL[l], 36).move_to(o + LEFT * 0.24), ic))
+    return g
+
+
+class Plaque(VGroup):
+    """Film de sim_plaque : ressorts, atomes (d'autant plus orange qu'ils vibrent) et molécules."""
+
+    def __init__(self, film, centre, t, a=0.62, ea=0.7, em=4.5):
+        self.U, self.EA, self.X, self.K = film
+        self.o, self.ea, self.em = np.array(centre, dtype=float), ea, em
+        R = self.U[0]
+        self.liens = [(p, q) for p in range(len(R)) for q in range(p + 1, len(R)) if np.linalg.norm(R[p] - R[q]) < 1.1 * a]
+        self.ress = VMobject(stroke_color=SOFT, stroke_width=2.5)
+        self.at = VGroup(*[Dot(ORIGIN, radius=0.17) for _ in R])
+        self.mol = VGroup(*[Dot(ORIGIN, radius=0.11) for _ in self.X[0]])
+        super().__init__(self.ress, self.at, self.mol)
+        self.poser(0.0)
+        self.add_updater(lambda m: m.poser(t.get_value()))
+
+    def poser(self, f):
+        i = int(min(max(f, 0), len(self.U) - 1.001))
+        s = min(f - i, 1.0)
+        U, X = [(1 - s) * A[i] + s * A[i + 1] for A in (self.U, self.X)]
+        P = [self.o + np.array([p[0], p[1], 0]) for p in U]
+        self.ress.clear_points()
+        for p, q in self.liens:
+            self.ress.start_new_path(P[p])
+            self.ress.add_line_to(P[q])
+        for d, p, e in zip(self.at, P, self.EA[i]):
+            d.move_to(p).set_fill(interpolate_color(ManimColor("#5B6472"), ManimColor(EN), float(min(1, (e / self.ea) ** 0.5))), opacity=1)
+        for d, p, e in zip(self.mol, X, self.K[i]):
+            d.move_to(self.o + np.array([p[0], p[1], 0])).set_fill(interpolate_color(WHITE, ManimColor(EN), float(min(1, (e / self.em) ** 0.5))), opacity=1)
+        return self
+
+
 # =====================================================================
 #  Simulations (précalculées, rejouées par un ValueTracker)
 # =====================================================================
@@ -804,18 +851,82 @@ def sim_cases(seed, mode, n1, n2, nx, ny, mur, nfr, par_image, gain=0, grains=2,
     return np.array(P), np.array(Q), np.array(W)
 
 
+def sim_plaque(gauche, droite, nfr, sous=40, dt=0.004, nx=5, ny=7, a=0.62, k=60.0, ks=8.0, ma=2.0, xg=-5.6, xd=5.6, yh=2.0):
+    """Plaque solide vue de près : nx × ny atomes retenus par des ressorts (voisins : k, place fixe : ks), entre deux gaz.
+    gauche, droite : listes (x, y, vx, vy) de molécules de masse 1, repoussées par les atomes à courte distance.
+    Retourne positions des atomes, leurs énergies, positions des molécules, leurs énergies cinétiques."""
+    R0 = np.array([[(i - (nx - 1) / 2) * a, (j - (ny - 1) / 2) * a] for i in range(nx) for j in range(ny)])
+    voisins = [(p, q) for p in range(len(R0)) for q in range(p + 1, len(R0)) if abs(np.linalg.norm(R0[p] - R0[q]) - a) < 1e-6]
+    I, J = np.array([v[0] for v in voisins]), np.array([v[1] for v in voisins])
+    M = np.array(list(gauche) + list(droite), dtype=float)
+    x, v = M[:, :2].copy(), M[:, 2:].copy()
+    u, w = np.zeros_like(R0), np.zeros_like(R0)
+    A, l = 400.0, 0.07
+
+    def forces():
+        fu = -ks * u
+        d = u[J] - u[I]
+        np.add.at(fu, I, k * d)
+        np.add.at(fu, J, -k * d)
+        D = x[:, None, :] - (R0 + u)[None, :, :]
+        r = np.sqrt((D ** 2).sum(axis=2))
+        F = (A * np.exp(-r / l) / (l * r))[:, :, None] * D
+        return fu - F.sum(axis=0), F.sum(axis=1)
+    fu, fx = forces()
+    U, EA, X, K = [], [], [], []
+    for f in range(nfr):
+        e = 0.5 * ma * (w ** 2).sum(axis=1) + 0.5 * ks * (u ** 2).sum(axis=1)
+        d = 0.25 * k * ((u[J] - u[I]) ** 2).sum(axis=1)
+        np.add.at(e, I, d)
+        np.add.at(e, J, d)
+        U.append(R0 + u)
+        EA.append(e)
+        X.append(x.copy())
+        K.append(0.5 * (v ** 2).sum(axis=1))
+        for _ in range(sous):
+            w += 0.5 * dt * fu / ma
+            v += 0.5 * dt * fx
+            u += dt * w
+            x += dt * v
+            fu, fx = forces()
+            w += 0.5 * dt * fu / ma
+            v += 0.5 * dt * fx
+            for c, lo, hi in ((0, xg, xd), (1, -yh, yh)):
+                b = x[:, c] < lo
+                x[b, c], v[b, c] = 2 * lo - x[b, c], -v[b, c]
+                b = x[:, c] > hi
+                x[b, c], v[b, c] = 2 * hi - x[b, c], -v[b, c]
+    return np.array(U), np.array(EA), np.array(X), np.array(K)
+
+
+def gaz_plaque(seed, n, vg, vd):
+    """Conditions initiales : n molécules rapides à gauche, n lentes à droite."""
+    r = np.random.default_rng(seed)
+    G, D = [], []
+    for L, s, v0 in ((G, -1, vg), (D, 1, vd)):
+        for i in range(n):
+            t = r.uniform(0, 2 * np.pi)
+            L.append((s * r.uniform(2.0, 5.4), -1.8 + 3.6 * (i + 0.5) / n, v0 * np.cos(t), v0 * np.sin(t)))
+    return G, D
+
+
 class TroisPentes(Base, Scene):
     TITRE = "Prépa · Physique statistique · T, P et μ"
 
     def construct(self):
         self.demarrer()
         # 1. L'énigme
+        self.boite_isolee()
+        self.zoom_plaque()
         self.echange_energie()
+        self.piston_cuivre()
         self.echange_volume()
+        self.zoom_poreux()
         self.echange_particules()
         self.question()
         # 2. Une seule fonction
         self.petit_systeme()
+        self.realisation()
         self.trente_etats()
         self.formule_omega()
         self.entropie()
@@ -974,26 +1085,36 @@ class TroisPentes(Base, Scene):
     # =================================================================
     #  1. Trois échanges
     # =================================================================
-    def echange_energie(self):
+    def boite_isolee(self):
         self.partie("1 · Trois échanges")
+        cad = self.enceinte([0, 0.75, 0], 1.75)
+        ext = SurroundingRectangle(cad, color=SOFT, buff=0.14, stroke_width=2)
+        self.p(Create(cad), FadeIn(ext), rt=0.9)
+        self.dire("Une boîte isolée : rien n'y entre, rien n'en sort. L'idéal d'une bouteille thermos, avec du vide entre deux parois rigides.", lire=3.4)
+        cl = Line([0, -1.0, 0], [0, 2.5, 0], color=WHITE, stroke_width=9)
+        self.p(Create(cl), rt=0.7)
+        self.dire("Une cloison la coupe en deux. Selon sa nature, elle laisse passer l'énergie E, le volume V ou des particules.", lire=3.0)
+        self.p(cl.animate.set_color(EN), rt=0.5)
+        self.dire("Première cloison : fixe et étanche, elle ne laisse passer que l'énergie. Comment est-ce possible ?", lire=2.8)
+        self.vider()
+
+    def echange_energie(self):
         o, e = [0, 0.75, 0], 1.75
         X, K, W = gaz("chaleur", 36, 30, 30, 1.6, 0.6)
         t = ValueTracker(0)
         cad, cl = self.enceinte(o, e), paroi(0, 0.75 - e, 0.75 + e, "chaleur")
         nu = Nuage(X, K, o, e, t=t)
-        self.p(Create(cad), rt=0.8)
-        self.dire("Une boîte isolée : rien n'y entre, rien n'en sort. Une cloison la coupe en deux.", lire=2.4)
+        self.p(FadeIn(cad), rt=0.5)
         g, d = lisse(K[:, :30].mean(axis=1), 30), lisse(K[:, 30:].mean(axis=1), 30)
         f = lambda Y: Y[int(min(t.get_value(), len(Y) - 1))]
         b1, b2 = barre(-4.6, -1.0, 1.15, 0.5, lambda: f(g), EN), barre(4.6, -1.0, 1.15, 0.5, lambda: f(d), EN)
         n1, n2 = [tx("énergie\nmoyenne", 18, SOFT).move_to([s * 5.65, -0.6, 0]) for s in (-1, 1)]
         self.p(FadeIn(cl), FadeIn(nu), FadeIn(b1), FadeIn(b2), FadeIn(n1), FadeIn(n2), rt=0.8)
-        self.dire("Première cloison : fixe, étanche, mais elle laisse passer l'énergie. Plus une particule est orange, plus elle est rapide.", lire=3.2)
+        self.dire("Revenons à la boîte entière. La plaque de cuivre est la barre orange. Plus une particule est orange, plus elle est rapide.", lire=3.2)
         self.film(t, 0, 299, 14)
         self.dire("À gauche les particules ont ralenti, à droite elles ont accéléré, puis en moyenne plus rien n'a changé.", lire=3.0)
         self.dire("Aucune particule n'a pourtant reçu la consigne d'aller vers l'égalité. Qu'est-ce qui a choisi ce sens ?", lire=3.0)
-        self.vider(garder=(cad,))
-        self.cadre1 = cad
+        self.vider()
 
     def echange_volume(self):
         o, e = [0, 0.75, 0], 1.75
@@ -1002,11 +1123,12 @@ class TroisPentes(Base, Scene):
         nu = Nuage(X, 0 * K, o, e, t=t)
         x_cl = lambda: (np.interp(t.get_value(), np.arange(len(W)), W) - 2) * e
         cl = always_redraw(lambda: paroi(x_cl(), 0.75 - e, 0.75 + e, "mobile"))
-        self.p(FadeIn(cl), FadeIn(nu), rt=0.8)
-        self.dire("Deuxième cloison : elle glisse. La température est la même des deux côtés, mais il y a 45 particules contre 15.", lire=3.4)
+        cad = self.enceinte(o, e)
+        self.p(FadeIn(cad), FadeIn(cl), FadeIn(nu), rt=0.8)
+        self.dire("Même boîte, avec le disque mobile en bleu. La température est la même des deux côtés, mais il y a 45 particules contre 15.", lire=3.4)
         self.film(t, 0, 299, 13)
         self.dire("La cloison avance, puis tremble autour des trois quarts de la boîte : le côté gauche a gagné du volume.", lire=3.2)
-        self.vider(garder=(self.cadre1,))
+        self.vider()
 
     def echange_particules(self):
         o, e = [0, 0.75, 0], 1.75
@@ -1015,6 +1137,7 @@ class TroisPentes(Base, Scene):
         t = ValueTracker(0)
         nu = Nuage(X, 0 * K, o, e, t=t)
         cl = paroi(0, 0.75 - e, 0.75 + e, "poreuse")
+        self.p(FadeIn(self.enceinte(o, e)), rt=0.4)
         val = lambda s: (lambda: int(n[int(min(t.get_value(), 299))]) if s < 0 else 60 - int(n[int(min(t.get_value(), 299))]))
         I = []
         for s in (-1, 1):
@@ -1024,7 +1147,7 @@ class TroisPentes(Base, Scene):
             m.add_updater(lambda q, v=v, s=s: q.set_value(v()).move_to([s * 4.6, 0.75, 0]))
             I.append(m)
         self.p(FadeIn(cl), FadeIn(nu), *[FadeIn(m) for m in I], rt=0.8)
-        self.dire("Troisième cloison : fixe, avec un trou. Cette fois ce sont les particules qui passent, 50 contre 10 au départ.", lire=3.0)
+        self.dire("Même boîte, avec la plaque percée. La température est la même des deux côtés, et il y a 50 particules contre 10.", lire=3.0)
         self.film(t, 0, 299, 13)
         self.dire("Elles se répartissent peu à peu, puis les passages se compensent : autant dans un sens que dans l'autre.", lire=3.0)
         self.vider()
@@ -1210,7 +1333,7 @@ class TroisPentes(Base, Scene):
             self.p(gr.animate.move_to(Jb[2][0][1]), rt=1.2)
             self.p(Flash(gr, color=EN, flash_radius=0.25, line_length=0.12), rt=0.5)
         self.compte("E", (2, 5, 2), (3, 5, 2), (5, (1, 3), (1, 1)), (5, (1, 3), (2, 1)), None, geste,
-                    ["Le geste : on chauffe une boîte rigide et fermée. Le volume et le nombre de particules sont sous cadenas.",
+                    ["Le geste : on chauffe une boîte rigide et fermée, par exemple avec une résistance électrique. Le volume et le nombre de particules sont sous cadenas.",
                      "Un grain d'énergie de plus. Les placements ne changent pas, il y en a toujours 10.",
                      "Mais 3 grains se partagent de 4 façons au lieu de 3 : une ligne de plus, 40 états au lieu de 30.",
                      "Donner de l'énergie ouvre des états. Toute la question est : combien, en proportion ?"],
@@ -1353,6 +1476,125 @@ class TroisPentes(Base, Scene):
         self.vider()
 
     # =================================================================
+    #  Réalisations concrètes : les trois cloisons, puis le petit système
+    # =================================================================
+    def zoom_plaque(self):
+        """Cloison 1 vue à l'échelle des atomes : la vibration traverse, les molécules non."""
+        o = [0, 0.45, 0]
+        t = ValueTracker(0)
+        D = Plaque(sim_plaque([(-4.6, 0.0, 3.0, 0.0)], [(3.7, 0.0, -0.6, 0.0)], 200, sous=10), o, t)
+        self.p(FadeIn(D), rt=0.8)
+        self.dire("Concrètement, c'est une plaque de cuivre vissée à la boîte. Grossie : des atomes serrés, tenus en place comme par des ressorts.", lire=4.0)
+        self.dire("À gauche arrive une molécule rapide, en orange. À droite, une molécule lente s'approche de l'autre face.", lire=3.0)
+        self.film(t, 0, 42, 4.5)
+        self.dire("Le choc : la molécule repart plus lentement, et l'atome qu'elle a touché se met à vibrer.", lire=2.8)
+        self.film(t, 42, 199, 11)
+        self.dire("La vibration passe d'atome en atome. L'autre face, qui vibre, renvoie la molécule lente plus vite : son énergie a presque triplé.", lire=3.6)
+        for x in D.get_family():
+            x.clear_updaters()
+        self.p(FadeOut(D), rt=0.4)
+        G, Dr = gaz_plaque(3, 8, 3.0, 0.7)
+        t2 = ValueTracker(0)
+        D2 = Plaque(sim_plaque(G, Dr, 300), o, t2)
+        self.p(FadeIn(D2), rt=0.6)
+        self.dire("Avec beaucoup de chocs, l'énergie passe du côté rapide au côté lent, sans qu'aucune molécule ne traverse.", lire=2.6)
+        self.film(t2, 0, 299, 12)
+        V = voyants("E")
+        self.p(FadeIn(V), rt=0.6)
+        self.dire("N est bloqué : les atomes sont trop serrés. V est bloqué : ils oscillent sur place, la plaque n'avance pas. Seule E passe.", lire=4.4)
+        self.dire("Ce transfert d'énergie sans déplacement d'ensemble, c'est la chaleur. On prendra une plaque très mince, qui ne garde presque rien.", lire=4.0)
+        self.vider()
+
+    def piston_cuivre(self):
+        """Cloison 2 : disque conducteur qui coulisse ; les chocs les plus nombreux l'emportent."""
+        y0, y1 = -0.85, 1.75
+        ym = (y0 + y1) / 2
+        cyl = VGroup(*[Line([-5.4, y, 0], [5.4, y, 0], color=SOFT, stroke_width=5) for y in (y0, y1)],
+                     *[Line([x, y0, 0], [x, y1, 0], color=SOFT, stroke_width=5) for x in (-5.4, 5.4)])
+        dis = Rectangle(width=0.7, height=y1 - y0 - 0.08, stroke_color=KC, stroke_width=4, fill_color="#5B6472", fill_opacity=1).move_to([-1.2, ym, 0])
+        nom = tx("cuivre", 18, WHITE).rotate(PI / 2).move_to(dis)
+        fg = VGroup(*[fleche([-2.6, y0 + 0.3 + 0.4 * i, 0], [-1.6, y0 + 0.3 + 0.4 * i, 0], WHITE, 4) for i in range(6)])
+        fd = VGroup(*[fleche([0.2, y0 + 0.7 + 1.2 * i, 0], [-0.8, y0 + 0.7 + 1.2 * i, 0], WHITE, 4) for i in range(2)])
+        self.p(FadeIn(cyl), FadeIn(dis), FadeIn(nom), rt=0.8)
+        self.dire("Deuxième cloison. Concrètement : un disque de cuivre étanche, qui coulisse sans frottement dans un cylindre.", lire=3.2)
+        self.p(FadeIn(fg), FadeIn(fd), rt=0.7)
+        self.dire("Chaque molécule qui rebondit le pousse un peu. Ici le côté gauche frappe plus souvent : le disque avance vers la droite.", lire=3.4)
+        m = VGroup(dis, nom)
+        self.p(*[x.animate.shift(RIGHT * 1.5) for x in (dis, nom, fg, fd)], rt=2.5)
+        self.p(FadeIn(voyants("EV")), rt=0.6)
+        self.dire("N est bloqué, V passe. Mais E passe aussi, forcément : pousser le disque coûte de l'énergie à celui qui pousse.", lire=3.8)
+        self.dire("Et comme le cuivre conduit la chaleur, la température reste la même des deux côtés pendant tout l'échange.", lire=3.4)
+        self.vider(garder=())
+
+    def zoom_poreux(self):
+        """Cloison 3 : plaque fixe, percée d'un canal."""
+        a, o = 0.62, np.array([0, 0.45, 0])
+        at = VGroup(*[Dot(o + np.array([(i - 2) * a, (j - 3) * a, 0]), radius=0.17, color="#5B6472") for i in range(5) for j in range(7) if j != 3])
+        self.p(FadeIn(at), rt=0.7)
+        self.dire("Troisième cloison. Concrètement : une céramique poreuse, ou une plaque fixe percée d'un trou minuscule.", lire=3.0)
+        M = [Dot(o + np.array(p), radius=0.11, color=WHITE) for p in ([-5, 0, 0], [-5, 1.24, 0], [5, 0.1, 0])]
+        self.p(*[FadeIn(m) for m in M], rt=0.4)
+        self.p(M[0].animate.move_to(o + np.array([4.6, 0, 0])), M[1].animate.move_to(o + np.array([-1.55, 1.24, 0])), rt=3.0, rate_func=linear)
+        self.p(M[1].animate.move_to(o + np.array([-5, 1.9, 0])), M[2].animate.move_to(o + np.array([-4.6, 0.0, 0])), rt=3.0, rate_func=linear)
+        self.dire("Celle qui tombe en face du trou traverse, dans un sens comme dans l'autre. Les autres rebondissent.", lire=2.8)
+        self.p(FadeIn(voyants("EN")), rt=0.6)
+        self.dire("V est bloqué, la plaque est vissée. N passe, et E avec lui : chaque particule emporte son énergie.", lire=3.4)
+        self.dire("À retenir pour la suite : seule l'énergie peut s'échanger seule. Le volume et les particules en font toujours passer aussi.", lire=4.0)
+        self.vider()
+
+    def realisation(self):
+        """Le petit système existe presque : atomes posés dans les creux d'une surface cristalline, vibrant par marches ħω."""
+        d, r, x0, ys = 0.96, 0.46, -6.1, -1.35
+        sub = VGroup(*[Circle(radius=r, stroke_color=SOFT, stroke_width=2, fill_color="#2F3642", fill_opacity=1).move_to([x0 + d * i, ys, 0]) for i in range(7)])
+        creux = lambda i: x0 + d * (i + 0.5)
+        yr = ys + 0.62
+        h = ValueTracker(0)
+        na, nb = ValueTracker(2), ValueTracker(0)
+
+        def atome(i, n, ph):
+            return always_redraw(lambda: Dot([creux(i), yr + 0.12 + 0.1 * math.sqrt(n.get_value()) * (1 + math.sin(5 * h.get_value() + ph)), 0], radius=0.24, color=WHITE))
+        A, B = atome(0, na, 0.0), atome(2, nb, 1.0)
+        bar = Line([x0 + 5 * d, yr - 0.25, 0], [x0 + 5 * d, yr + 1.1, 0], color=KC, stroke_width=7)
+        h.add_updater(lambda m, dt: m.increment_value(dt))
+        self.add(h)
+        self.p(FadeIn(sub), rt=0.7)
+        self.dire("Ce modèle existe presque dans la nature : des atomes posés sur la surface d'un cristal, ici vue par la tranche.", lire=3.2)
+        self.p(FadeIn(A), FadeIn(B), FadeIn(bar), rt=0.7)
+        self.dire("Les cases sont les creux de cette surface, un atome par creux au plus. V compte les creux accessibles, jusqu'à la barrière bleue.", lire=4.0)
+        gr = cases(5, 1, d, [x0 + 2.5 * d, yr + 0.23, 0])
+        self.p(FadeIn(gr), rt=0.8)
+        self.pause(1.5)
+        self.p(FadeOut(gr), rt=0.5)
+        # échelle des niveaux
+        X, Y, w = 3.9, -1.2, 0.75
+        puits = ParametricFunction(lambda s: np.array([X + s, Y - 0.35 + 0.92 * s ** 2, 0]), t_range=[-1.85, 1.85, 0.05], color=SOFT, stroke_width=3)
+        niv = VGroup(*[Line([X - math.sqrt((0.35 + w * n) / 0.92), Y + w * n, 0], [X + math.sqrt((0.35 + w * n) / 0.92), Y + w * n, 0], color=EN, stroke_width=3) for n in range(4)])
+        mar = DoubleArrow([X + 2.1, Y, 0], [X + 2.1, Y + w, 0], buff=0, color=ABSO, stroke_width=3, tip_length=0.12)
+        lab = mx(r"\hbar\omega = \varepsilon", WHITE, 32).next_to(mar, UP, buff=0.12)
+        num = VGroup(*[mx(str(n), EN, 28).move_to([X - 2.1, Y + w * n, 0]) for n in range(4)])
+        pa = always_redraw(lambda: Dot([X - 0.25, Y + w * na.get_value(), 0], radius=0.11, color=WHITE))
+        pb = always_redraw(lambda: Dot([X + 0.25, Y + w * nb.get_value(), 0], radius=0.11, color=WHITE))
+        self.p(FadeIn(puits), FadeIn(niv), FadeIn(num), rt=0.8)
+        self.dire("Chaque atome vibre dans son creux, comme une masse au bout d'un ressort. En mécanique quantique, son énergie n'est pas libre.", lire=3.6)
+        self.p(FadeIn(mar), FadeIn(lab), FadeIn(pa), FadeIn(pb), rt=0.7)
+        self.dire(r"Elle monte par marches égales $\hbar\omega$, où $\omega$ est la pulsation de la vibration : une marche, c'est un grain.", lire=3.6)
+        self.dire("« Au repos » veut dire : sur la marche la plus basse, à partir de laquelle on compte l'énergie.", lire=3.0)
+        self.p(na.animate.set_value(1), nb.animate.set_value(1), rt=1.4)
+        self.dire("Les atomes échangent leurs grains par les vibrations du cristal : l'un descend d'une marche, l'autre monte d'une.", lire=3.4)
+        self.p(na.animate.set_value(2), rt=1.0)
+        self.dire("Pousser E : chauffer un peu, par exemple avec un éclair de lumière. Un atome monte d'une marche.", lire=2.8)
+        self.p(na.animate.set_value(1), rt=0.6)
+        self.p(bar.animate.shift(RIGHT * d), rt=1.2)
+        self.dire("Pousser V : reculer la barrière d'un creux. Aucun atome n'est touché, donc E ne change pas.", lire=2.8)
+        C = Dot([creux(4), 2.2, 0], radius=0.24, color=WHITE)
+        self.p(FadeIn(C), rt=0.3)
+        self.p(C.animate.move_to([creux(4), yr + 0.12, 0]), rt=1.4)
+        self.dire("Pousser N : déposer un atome de plus, sur la marche la plus basse.", lire=2.6)
+        self.dire("C'est un modèle : il ignore les forces entre voisins et ne garde qu'une vibration par atome. En échange, tout s'y compte.", lire=3.8)
+        h.clear_updaters()
+        self.vider()
+
+    # =================================================================
     #  4. Pression
     # =================================================================
     def geste_P(self):
@@ -1372,7 +1614,7 @@ class TroisPentes(Base, Scene):
         nb = tx("énergie\ntotale", 20, SOFT).move_to([4.6, -0.8, 0])
         self.p(FadeIn(lab), FadeIn(br), FadeIn(nb), rt=0.7)
         self.film(t, 0, 40, 2.5)
-        self.dire("Il faut supprimer d'un coup une cloison qui donne sur le vide. Les particules ne rencontrent aucune paroi mobile.", lire=2.6)
+        self.dire("Concrètement : on perce d'un coup une membrane qui donne sur le vide. Les particules ne rencontrent aucune paroi mobile.", lire=2.6)
         self.p(FadeOut(cl), FadeOut(lab), rt=0.3)
         self.film(t, 40, 199, 8)
         self.dire("Le volume a augmenté de moitié et l'énergie n'a pas bougé. C'est la détente de Joule : elle pousse V, et rien d'autre.", lire=3.6)
@@ -1429,7 +1671,7 @@ class TroisPentes(Base, Scene):
         self.vider()
 
     def bilan_P(self):
-        self.dire("Deux gaz à la même température T, séparés par une cloison mobile. Elle avance un peu vers le corps 2.", lire=2.8)
+        self.dire("Deux gaz à la même température T, séparés par le disque de cuivre mobile. Elle avance un peu vers le corps 2.", lire=2.8)
         self.bilan("dV", KC, -1,
                    [r"dS_1 = +\frac{P_1}{T}\,dV\qquad dS_2 = -\frac{P_2}{T}\,dV",
                     r"dS_1 + dS_2 = \frac{P_1-P_2}{T}\,dV\ \geq 0"],
@@ -1700,7 +1942,7 @@ class TroisPentes(Base, Scene):
         v1, v2 = self.compteur(lambda: int(n[im()]), [-5.3, 1.15, 0], fs=48), self.compteur(lambda: 36 - int(n[im()]), [5.3, 1.15, 0], fs=48)
         lab = tx("sites attractifs", 18, EN).move_to([5 * c, -0.35, 0])
         self.p(*[FadeIn(m) for m in (fond, g, r, D, cl, v1, v2, lab)], rt=0.8)
-        self.dire("Dernière épreuve. À droite, les cases attirent les particules : celle qui s'y pose libère 3 grains, à rendre pour repartir.", lire=3.8)
+        self.dire("Dernière épreuve. À droite, un autre cristal, dont les creux retiennent mieux les atomes : s'y poser libère 3 grains, à rendre pour repartir.", lire=3.8)
         self.dire("Au départ, 14 particules à gauche et 22 à droite, pour 60 cases chacune. Dans quel sens iront-elles ? Prévoyez avant de regarder.", lire=5.0)
         self.film(t, 0, 16, 4)
         acc = tx("accéléré", 16, SOFT).move_to([-5 * c, -0.35, 0])
@@ -1821,8 +2063,8 @@ class TroisPentes(Base, Scene):
         N = mx(r"dS_{\rm tot} = \left(\frac{1}{T_2}-\frac{1}{T_1}\right)dE + \left(\frac{P_2}{T_2}-\frac{P_1}{T_1}\right)dV - \left(\frac{\mu_2}{T_2}-\frac{\mu_1}{T_1}\right)dN\ \geq 0", WHITE, 34)
         N.move_to([0, -1.45, 0])
         self.p(FadeIn(N), rt=0.8)
-        self.dire("Attention : les deux dernières lignes supposent les températures égales. Ici 2 reçoit dE, dV et dN, cédés par 1.", lire=4.2)
-        self.dire("Si T diffère d'un côté à l'autre, seule cette somme doit être positive : P ou μ ne décident plus seuls du sens.", lire=4.2)
+        self.dire("Attention : V et N passent toujours avec de l'énergie. Les deux dernières lignes supposent donc les températures égales.", lire=4.2)
+        self.dire("Ici 2 reçoit dE, dV et dN, cédés par 1. Si les T diffèrent, seule la somme doit être positive : P ou μ ne décident plus seuls.", lire=4.2)
         self.vider()
 
     def idees_fausses(self):
