@@ -3,7 +3,9 @@
 # Chaque fois qu'un fichier .py est envoyé (ou remplacé), dans n'importe quel dossier du dépôt
 # (ex. Premiere/2.2_Spectrophotometrie/), la vidéo est calculée et publiée en MP4 dans "Releases".
 # Le nom de la vidéo reprend le chemin : Premiere_2_2_Spectrophotometrie_correction_exo1_eosine_Correction.mp4
-# Version 5 : dossiers et noms avec espaces acceptés ; journal court ; en cas d'erreur Manim,
+# Version 5.5 : module commun (dossier commun/) utilisable par les vidéos et jamais rendu comme une vidéo ;
+# un envoi sans vidéo nouvelle ou modifiée ne calcule rien (avant : il recalculait tout le dépôt).
+# Version 5.4 : installation protégée contre les miroirs Ubuntu bloqués ; rendus automatiques en 480p ; qualité choisie dans un menu déroulant ; dossiers et noms avec espaces acceptés ; journal court ; en cas d'erreur Manim,
 # le message exact apparaît dans le résumé du rendu (Annotations) et la fin du journal est réimprimée.
 
 name: Rendu Manim
@@ -13,12 +15,17 @@ on:
   push:
     paths:
       - "**.py"
+      - "!commun/**"   # le module commun n'est pas une vidéo : l'envoyer seul ne lance aucun rendu
   workflow_dispatch:
     inputs:
       qualite:
-        description: "Qualité : l = 480p (rapide), m = 720p, h = 1080p"
-        default: "m"
-        required: true
+        description: "Qualité de la vidéo"
+        type: choice
+        options:
+          - "l : 480p, rapide (pour vérifier)"
+          - "m : 720p"
+          - "h : 1080p (version finale)"
+        default: "l : 480p, rapide (pour vérifier)"
       fichier:
         description: "Chemin du fichier .py à calculer, ex. Seconde/2.1_Especes/correction.py (vide = tous)"
         default: ""
@@ -35,40 +42,62 @@ jobs:
       - name: Récupérer les fichiers
         uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 0   # tout l'historique : un envoi peut contenir plusieurs commits
+
+      - name: Liste des fichiers à calculer
+        id: liste
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            if [ -n "${{ github.event.inputs.fichier }}" ]; then
+              echo "${{ github.event.inputs.fichier }}" > liste.txt
+            else
+              git -c core.quotepath=off ls-files '*.py' ':!commun/' > liste.txt
+            fi
+          else
+            # les vidéos ajoutées ou modifiées par cet envoi (tous ses commits), sans les fichiers supprimés ni le module commun
+            AVANT="${{ github.event.before }}"
+            git cat-file -e "$AVANT^{commit}" 2>/dev/null || AVANT="HEAD~1"
+            git -c core.quotepath=off diff --name-only --diff-filter=d "$AVANT" HEAD -- '*.py' ':!commun/' > liste.txt
+          fi
+          if [ -s liste.txt ]; then
+            echo "a_calculer=oui" >> "$GITHUB_OUTPUT"
+            echo "Fichiers à calculer :"
+            cat liste.txt
+          else
+            echo "a_calculer=non" >> "$GITHUB_OUTPUT"
+            echo "::notice::Aucune vidéo à calculer dans cet envoi."
+          fi
 
       - name: Installer Python
+        if: steps.liste.outputs.a_calculer == 'oui'
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
       - name: Installer Manim et LaTeX
+        if: steps.liste.outputs.a_calculer == 'oui'
+        timeout-minutes: 25
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq libcairo2-dev libpango1.0-dev pkg-config ffmpeg \
+          # les miroirs Ubuntu sont parfois lents ou bloqués : délai maximal + nouvel essai
+          for i in 1 2 3; do
+            sudo timeout 180 apt-get -o Acquire::Retries=3 update -qq && break
+            echo "Mise à jour des paquets trop lente, nouvel essai ($i/3)…"
+            sleep 10
+          done
+          sudo timeout 900 apt-get -o Acquire::Retries=3 install -y -qq libcairo2-dev libpango1.0-dev pkg-config ffmpeg \
             texlive texlive-latex-extra texlive-lang-french cm-super dvisvgm
           pip install -q manim
 
-      - name: Liste des fichiers à calculer
-        run: |
-          git -c core.quotepath=off diff --name-only HEAD~1 HEAD -- '*.py' > liste.txt 2>/dev/null || true
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            if [ -n "${{ github.event.inputs.fichier }}" ]; then
-              echo "${{ github.event.inputs.fichier }}" > liste.txt
-            else
-              git -c core.quotepath=off ls-files '*.py' > liste.txt
-            fi
-          fi
-          [ -s liste.txt ] || git -c core.quotepath=off ls-files '*.py' > liste.txt
-          echo "Fichiers à calculer :"
-          cat liste.txt
-
       - name: Calculer les vidéos
         id: rendu
+        if: steps.liste.outputs.a_calculer == 'oui'
         run: |
           Q="${{ github.event.inputs.qualite }}"
-          [ -z "$Q" ] && Q="l"
+          Q=$(printf '%s' "$Q" | cut -c1 | tr 'A-Z' 'a-z')
+          case "$Q" in l|m|h) ;; *) Q="l" ;; esac   # l = 480p par défaut pour les rendus automatiques
           mkdir -p sortie travail
+          # module commun à côté des vidéos : « from commun import * » le trouve ; sans effet sur les anciennes vidéos
+          if [ -d commun ]; then cp -r commun travail/; fi
           while IFS= read -r f; do
             [ -f "$f" ] || { echo "Fichier introuvable : $f"; continue; }
             nom="${f%.py}"
@@ -79,6 +108,7 @@ jobs:
             # journal court (sans barres de progression) ; en cas d'erreur, le message exact
             # s'affiche dans le résumé du rendu (Annotations) et la fin du journal est réimprimée.
             set -o pipefail
+            export PYTHONUNBUFFERED=1   # affichage du journal en direct (sinon il arrive par paquets)
             if ! manim -q$Q --disable_caching --progress_bar none -a "travail/$sur.py" 2>&1 | tee "travail/$sur.log"; then
               msg=$(grep -E "(Error|Exception)" "travail/$sur.log" | grep -v "^ *│" | tail -n 1 | tr -d '\r' || true)
               [ -n "$msg" ] || msg=$(grep -E "(Error|Exception)" "travail/$sur.log" | tail -n 1 | tr -d '\r' || true)
@@ -103,6 +133,7 @@ jobs:
           echo "date=$(TZ=Europe/Paris date '+%d/%m/%Y %Hh%M')" >> "$GITHUB_OUTPUT"
 
       - name: Publier les MP4 (onglet Releases)
+        if: steps.liste.outputs.a_calculer == 'oui'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: rendu-${{ github.run_number }}
