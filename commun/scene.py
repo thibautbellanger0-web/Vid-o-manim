@@ -1,5 +1,6 @@
 """Scène de base : calage sur l'audio, en-tête, rédaction d'un calcul, gestes, sous-titres."""
 import math
+import re
 import numpy as np
 from manim import *
 from .da import *
@@ -50,6 +51,8 @@ class OutilsVideo:
         super().setup()
         self.t = 0.0                 # horloge (secondes de l'audio)
         self.hdr_ex = None           # en-tête
+        self.carte_titre = None      # écran d'ouverture
+        self._repere = ""             # « Première · Chapitre 2.3 »
         self.hdr_q = None            # pastille
         self.cur_q = None            # question affichée
         self.cur_titre = None        # titre affiché
@@ -78,13 +81,42 @@ class OutilsVideo:
             self.t += d
 
     # ---------------- En-tête, pastille, titre, question ----------------
-    def demarrer(self, en_tete):
-        """En-tête permanent (à appeler en premier dans construct)."""
+    def ouvrir(self, repere_, titre, sorte, rt=1.0):
+        """Écran d'ouverture, le même dans toutes les vidéos (à appeler en premier dans construct) :
+        self.ouvrir("Première · Chapitre 2.3", "Réactions d'oxydo-réduction", "Correction · Exercices 3 et 4").
+        sorte : « Bilan », « Cours », « Cours · 1 sur 2 », « Correction · Exercices 3 et 4 ».
+        Ensuite, self.demarrer() : la première ligne vole en haut à gauche et devient l'en-tête."""
+        self._verifier_entete(repere_)
+        self._repere = repere_
+        t = paragraphe(titre, T_OUVERTURE, WHITE, w=11.5, bold=True, centre=True).move_to(ORIGIN)
+        haut = tx(repere_, T_OUVERTURE_2, SOFT).next_to(t, UP, buff=0.45)
+        bas = tx(sorte, T_OUVERTURE_2, SOFT).next_to(t, DOWN, buff=0.45)
+        self.carte_titre = VGroup(haut, t, bas)
+        self.p(FadeIn(self.carte_titre, shift=UP * 0.15), rt=rt)
+        return self.carte_titre
+
+    def demarrer(self, en_tete=None, rt=0.8):
+        """En-tête permanent « Classe · Chapitre N.N », IDENTIQUE du début à la fin de la vidéo.
+        Après self.ouvrir : self.demarrer() sans argument. Sans écran d'ouverture : self.demarrer("Première · Chapitre 2.3")."""
+        en_tete = en_tete or self._repere
+        self._verifier_entete(en_tete)
         self.hdr_ex = tx(en_tete, T_ENTETE, SOFT).to_corner(UL, buff=0.56)
-        self.add(self.hdr_ex)
+        if self.carte_titre is None:
+            self.add(self.hdr_ex)
+            return
+        haut, t, bas = self.carte_titre
+        self.remove(self.carte_titre)
+        self.add(haut, t, bas)
+        self.p(ReplacementTransform(haut, self.hdr_ex), FadeOut(t), FadeOut(bas), rt=rt)
+        self.carte_titre = None
+
+    def _verifier_entete(self, s):
+        if not re.match(r"^((Seconde|Première) · Chapitre \d+\.\d+|(Seconde|Première|Prépa) · [^·]+)$", s):
+            self.avertir("en-tête « %s » : forme attendue « Première · Chapitre 2.3 » ou « Prépa · Physique statistique »" % s)
 
     def set_ex(self, label, rt=0.6):
-        """Change l'en-tête (exercice suivant) et retire la pastille."""
+        """ANCIEN geste, gardé pour les vidéos qui l'utilisent : change l'en-tête. Désormais l'en-tête ne change jamais ;
+        l'exercice est dans la pastille : self.set_q("Exercice 4 · Question 2")."""
         new = tx(label, T_ENTETE, SOFT).to_corner(UL, buff=0.56)
         anims = [ReplacementTransform(self.hdr_ex, new)]
         if self.hdr_q is not None:
@@ -94,7 +126,10 @@ class OutilsVideo:
         self.hdr_ex = new
 
     def set_q(self, label):
-        """Pastille grise de partie ou de question, à droite de l'en-tête."""
+        """Pastille à droite de l'en-tête, toujours sous l'une de ces formes : « 3 · Périodicité spatiale » (cours, bilan,
+        prépa ; 3 mots au plus), « Exercice 4 · Question 2 » (correction), « À retenir », « Vérifiez vos réponses »."""
+        if not re.match(r"^(\d+ · \S.*|Exercice \d+( · Questions? .+)?|À retenir|Vérifiez vos réponses)$", label):
+            self.avertir("pastille « %s » : forme attendue « 3 · Mot-clé » ou « Exercice 4 · Question 2 »" % label)
         t = Text(label, font_size=T_PASTILLE, color=CLAIR, weight=BOLD)
         r = RoundedRectangle(corner_radius=0.12, width=t.width + 0.35, height=t.height + 0.2,
                              stroke_width=0, fill_color=GRIS3, fill_opacity=1)
@@ -140,7 +175,7 @@ class OutilsVideo:
         q.to_edge(LEFT, buff=0.6)
         self.cur_q = None
         q.shift(UP * (self._sous_entete() - q.get_top()[1]))
-        barre_g = Line(q.get_corner(UL) + LEFT * 0.15, q.get_corner(DL) + LEFT * 0.15, color=ABSO, stroke_width=4)
+        barre_g = Line(q.get_corner(UL) + LEFT * 0.15, q.get_corner(DL) + LEFT * 0.15, color=ABSO, stroke_width=TR_LITTERALE)
         g = VGroup(barre_g, q)
         self.p(FadeIn(g, shift=RIGHT * 0.2), rt=rt)
         self.cur_q = g
@@ -279,7 +314,7 @@ class OutilsVideo:
     # ---------------- Rédaction d'un calcul ----------------
     def encadre(self, eq, rt=1.0):
         """Cadre or + étiquette « Expression littérale ». Garder le résultat pour l'effacer avec self.sortir."""
-        rect = SurroundingRectangle(eq, color=BOX, buff=0.2, corner_radius=0.08, stroke_width=4)
+        rect = SurroundingRectangle(eq, color=BOX, buff=0.2, corner_radius=0.08, stroke_width=TR_LITTERALE)
         lab = self._poser_etiquette(etiquette("Expression littérale", BOX), rect, 0.06, (eq,))
         self.p(Create(rect), FadeIn(lab, shift=DOWN * 0.1), rt=rt)
         return VGroup(rect, lab)
@@ -293,7 +328,7 @@ class OutilsVideo:
     def reponse(self, s, rt=1.8, fs=23):
         """Phrase réponse encadrée avec son étiquette : VIDÉOS DE CORRECTION D'EXERCICES UNIQUEMENT."""
         t = paragraphe(s, fs, RES, w=12.0)
-        box = SurroundingRectangle(t, color=RES, buff=0.2, corner_radius=0.12, stroke_width=3)
+        box = SurroundingRectangle(t, color=RES, buff=0.2, corner_radius=0.12, stroke_width=TR_REPONSE)
         box.set_fill(RES, opacity=0.08)
         g = VGroup(box, t).set_x(0).to_edge(DOWN, buff=MARGE)
         lab = self._poser_etiquette(etiquette("Phrase réponse", RES), box, 0.06)
@@ -372,29 +407,30 @@ class OutilsVideo:
 
     def souligner(self, m, c=ABSO, rt=0.6):
         """Souligne le mot ou la formule clé. Le trait est rattaché à m : il disparaît (ou bouge) avec lui."""
-        u = Underline(m, color=c, buff=0.06, stroke_width=3)
+        u = Underline(m, color=c, buff=0.06, stroke_width=TR_FRACTION)
         self.p(Create(u), rt=rt)
         self.remove(u)
         m.add(u)
         return u
 
     def entourer(self, m, c=ABSO, rt=0.8):
-        """Cadre jaune fin (trait 2) autour de m : la mise en évidence normale en sous-titré. À effacer avec self.sortir."""
-        r = SurroundingRectangle(m, color=c, buff=0.12, stroke_width=2)
+        """Cadre jaune fin autour de m : la mise en évidence normale en sous-titré. À effacer avec self.sortir."""
+        r = SurroundingRectangle(m, color=c, buff=0.12, stroke_width=TR_EVIDENCE)
         self.p(Create(r), rt=rt)
         return r
 
     def briller(self, m, c=LUEUR, force=1.0, periode=2.4, rt=0.8):
-        """Surbrillance du résultat : lueur qui pulse doucement derrière m. Part avec self.sortir / vider."""
-        g = lueur(m, c, 0.7 * force)
-        base = [x.get_stroke_opacity() for x in g]
+        """Surbrillance du résultat : lueur qui pulse doucement derrière m. Part avec self.sortir / vider.
+        Se garde (lu = self.briller(r)) pour l'estomper avec le résultat : self.estomper(r, lu)."""
+        g = lueur(m, c, 0.42 * force)
+        g._plan = g._plan_voulu = 1.0
         horloge = [0.0]
 
         def pulser(x, dt):
             horloge[0] += dt
-            f = 0.78 + 0.22 * math.sin(2 * PI * horloge[0] / periode)
-            for y, b in zip(x, base):
-                y.set_stroke(opacity=b * f)
+            f = 0.78 + 0.22 * math.cos(2 * PI * horloge[0] / periode)      # part de 1 : pas de saut après le fondu
+            x._plan += (x._plan_voulu - x._plan) * min(1.0, 5 * dt)              # estompée ou ravivée en douceur
+            x.set_opacity(f * x._plan)
         g.add_updater(pulser)
         self.p(FadeIn(g), rt=rt)
         return g
@@ -407,6 +443,9 @@ class OutilsVideo:
         anims = []
         for m in mobs:
             for x in self._morceaux(m):
+                if hasattr(x, "_plan_voulu"):        # lueur de self.briller : son updater la pâlit
+                    x._plan_voulu = op
+                    continue
                 _memoriser(x)
                 anims.append(ApplyFunction(lambda y: _attenuer(y, op), x))
         if anims or extra:
@@ -414,6 +453,9 @@ class OutilsVideo:
 
     def raviver(self, *mobs, rt=0.6, extra=()):
         """Rend aux objets estompés leur opacité d'origine (sans effet sur un objet qui n'a pas été estompé)."""
+        for m in mobs:
+            if hasattr(m, "_plan_voulu"):
+                m._plan_voulu = 1.0
         cibles = [x for m in mobs for x in self._morceaux(m) if any(hasattr(y, "_alpha") for y in x.get_family())]
         anims = [ApplyFunction(lambda y: _attenuer(y, 1.0), x) for x in cibles]
         if anims or extra:
@@ -466,7 +508,7 @@ class OutilsVideo:
             haut = max(_HAUT * T_SOUS_TITRE, t.get_top()[1])
             bas = min(-(len(bout) - 1) * _INTER * T_SOUS_TITRE - _BAS * T_SOUS_TITRE, t.get_bottom()[1])
             fond = RoundedRectangle(corner_radius=0.12, width=t.width + 0.36, height=haut - bas + 0.36,
-                                    stroke_color=SOFT, stroke_width=1.5, fill_color=FOND_ST, fill_opacity=0.92)
+                                    stroke_color=SOFT, stroke_width=TR_ETIQUETTE, fill_color=FOND_ST, fill_opacity=0.92)
             fond.move_to([0, (haut + bas) / 2, 0])
             g = VGroup(fond, t).to_edge(DOWN, buff=MARGE).set_z_index(10)
             anims = [FadeIn(g, shift=UP * 0.12)]

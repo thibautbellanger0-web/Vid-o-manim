@@ -1,7 +1,33 @@
 """Textes, formules, unités, cartes et tableaux."""
 from functools import lru_cache
+import manimpango
+import manim
 from manim import *
+from manim.constants import CapStyleType, LineJointType
 from .da import *
+
+if POLICE not in manimpango.list_fonts():
+    raise RuntimeError("Police %s absente : installer le paquet fonts-cmu (main.yml 5.6)" % POLICE)
+MathTex.set_default(color=WHITE)
+
+
+class Text(manim.Text):
+    """Texte de la DA : police POLICE, taille nominale (× ECHELLE_TEXTE), petites tailles renforcées."""
+
+    def __init__(self, text, font_size=48, color=WHITE, **k):
+        k.pop("font", None)                             # une seule police dans toutes les vidéos
+        super().__init__(text, font_size=font_size * ECHELLE_TEXTE, color=color, font=POLICE, **k)
+        if font_size <= PETIT_TEXTE:
+            for x in self.submobjects:
+                x.set_stroke(x.get_fill_color(), RENFORT, 1)
+
+
+def arrondir(m):
+    """Bouts et angles de traits arrondis (tous les traits de la DA)."""
+    for x in m.get_family():
+        if isinstance(x, VMobject):
+            x.joint_type, x.cap_style = LineJointType.ROUND, CapStyleType.ROUND
+    return m
 
 
 def tx(s, fs=28, c=WHITE, w=LARGEUR, bold=False):
@@ -20,7 +46,7 @@ def mx(s, c=WHITE, fs=40):
 # =====================================================================
 #  Texte à taille fixe, coupé en lignes (sous-titres, questions, titres, conclusions)
 # =====================================================================
-_HAUT, _BAS, _INTER = 0.0129, 0.0031, 0.0172    # É au-dessus de la ligne de base, g dessous, interligne (× taille)
+_HAUT, _BAS, _INTER = 0.0148, 0.0035, 0.0185    # É au-dessus de la ligne de base, g dessous, interligne (× taille)
 
 
 def _ligne(s, fs, c, bold=False):
@@ -140,7 +166,7 @@ def val(num, unit, c=WHITE, fs=40):
 def frac(n, d, c=WHITE):
     """Fraction construite à la main : [0] numérateur, [1] barre, [2] dénominateur."""
     w = max(n.width, d.width) + 0.2
-    bar = Line(LEFT * w / 2, RIGHT * w / 2, color=c, stroke_width=3)
+    bar = arrondir(Line(LEFT * w / 2, RIGHT * w / 2, color=c, stroke_width=TR_FRACTION))
     return VGroup(n, bar, d).arrange(DOWN, buff=0.12)
 
 
@@ -148,8 +174,8 @@ def row(*m, buff=0.18):
     return VGroup(*m).arrange(RIGHT, buff=buff)
 
 
-def barre(m, c="#FF5555"):
-    return Line(m.get_corner(DL) + DL * 0.03, m.get_corner(UR) + UR * 0.03, color=c, stroke_width=5)
+def barre(m, c=ROUGE):
+    return arrondir(Line(m.get_corner(DL) + DL * 0.03, m.get_corner(UR) + UR * 0.03, color=c, stroke_width=TR_BARRER))
 
 
 def phrase(items, fs=30, w=LARGEUR):
@@ -178,7 +204,7 @@ def etiquette(s, c):
     """Petite étiquette arrondie (« Expression littérale », « Application numérique »…)."""
     t = Text(s, font_size=T_ETIQUETTE, color=c)
     r = RoundedRectangle(corner_radius=0.08, width=t.width + 0.25, height=t.height + 0.16,
-                         stroke_color=c, stroke_width=1.5, fill_color=c, fill_opacity=0.12)
+                         stroke_color=c, stroke_width=TR_ETIQUETTE, fill_color=c, fill_opacity=0.12)
     return VGroup(r, t.move_to(r))
 
 
@@ -205,7 +231,7 @@ def txm(s, fs=26, c=WHITE, w=LARGEUR):
 
 def carte(titre, contenu, c=SOFT):
     """Document présenté comme une carte (cadre arrondi + titre)."""
-    cadre = SurroundingRectangle(contenu, color=SOFT, buff=0.3, corner_radius=0.15, stroke_width=2)
+    cadre = SurroundingRectangle(contenu, color=SOFT, buff=0.3, corner_radius=0.15, stroke_width=TR_CARTE)
     t = tx(titre, 22, c).next_to(cadre, UP, buff=0.12).align_to(cadre, LEFT).shift(RIGHT * 0.15)
     return VGroup(t, cadre, contenu)
 
@@ -229,15 +255,15 @@ def tableau(lignes, fs=24, couleurs_tetes=None, pad_x=0.28, pad_y=0.2, couleur_g
             grp.add(c)
             x += colw[j]
         y -= rowh[i]
-    grille = VGroup(Rectangle(width=W, height=H, stroke_color=couleur_grille, stroke_width=2))
+    grille = VGroup(Rectangle(width=W, height=H, stroke_color=couleur_grille, stroke_width=TR_CARTE))
     y = H / 2
     for i in range(len(rowh) - 1):
         y -= rowh[i]
-        grille.add(Line([-W / 2, y, 0], [W / 2, y, 0], stroke_color=couleur_grille, stroke_width=1.5))
+        grille.add(Line([-W / 2, y, 0], [W / 2, y, 0], stroke_color=couleur_grille, stroke_width=TR_ETIQUETTE))
     x = -W / 2
     for j in range(ncol - 1):
         x += colw[j]
-        grille.add(Line([x, H / 2, 0], [x, -H / 2, 0], stroke_color=couleur_grille, stroke_width=1.5))
+        grille.add(Line([x, H / 2, 0], [x, -H / 2, 0], stroke_color=couleur_grille, stroke_width=TR_ETIQUETTE))
     return VGroup(grp, grille)
 
 
@@ -294,7 +320,7 @@ class Nombre(DecimalNumber):
 def carte_donnees(*lignes_m, titre="Données"):
     """Carte « Données » d'un calcul : [0] lignes, [1] cadre, [2] titre."""
     g = VGroup(*lignes_m).arrange(DOWN, aligned_edge=LEFT, buff=0.28)
-    b = SurroundingRectangle(g, color=GRIS2, buff=0.25, corner_radius=0.12, stroke_width=2)
+    b = SurroundingRectangle(g, color=GRIS2, buff=0.25, corner_radius=0.12, stroke_width=TR_CARTE)
     t = tx(titre, 22, SOFT).next_to(b, UP, buff=0.08).align_to(b, LEFT)
     return VGroup(g, b, t)
 
@@ -313,7 +339,7 @@ def puces(labels, y=0.0, fs=22, w=12.6):
     for s in labels:
         t = txm(s, fs, WHITE, w=99)
         r = RoundedRectangle(corner_radius=0.12, width=t.width + 0.35, height=0.5, stroke_color=GRIS2,
-                             stroke_width=1.5, fill_color=GRIS3, fill_opacity=1)
+                             stroke_width=TR_ETIQUETTE, fill_color=GRIS3, fill_opacity=1)
         g.add(VGroup(r, t.move_to(r)))
     g.arrange(RIGHT, buff=0.2).move_to([0, y, 0])
     return ajuster(g, w)

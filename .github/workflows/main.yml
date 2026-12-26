@@ -3,6 +3,7 @@
 # Chaque fois qu'un fichier .py est envoyé (ou remplacé), dans n'importe quel dossier du dépôt
 # (ex. Premiere/2.2_Spectrophotometrie/), la vidéo est calculée et publiée en MP4 dans "Releases".
 # Le nom de la vidéo reprend le chemin : Premiere_2_2_Spectrophotometrie_correction_exo1_eosine_Correction.mp4
+# Version 5.6 : police CMU Serif (paquet fonts-cmu), celle de la DA figée le 26/12/2026.
 # Version 5.5 : module commun (dossier commun/) utilisable par les vidéos et jamais rendu comme une vidéo ;
 # un envoi sans vidéo nouvelle ou modifiée ne calcule rien (avant : il recalculait tout le dépôt).
 # Version 5.4 : installation protégée contre les miroirs Ubuntu bloqués ; rendus automatiques en 480p ; qualité choisie dans un menu déroulant ; dossiers et noms avec espaces acceptés ; journal court ; en cas d'erreur Manim,
@@ -85,7 +86,7 @@ jobs:
             sleep 10
           done
           sudo timeout 900 apt-get -o Acquire::Retries=3 install -y -qq libcairo2-dev libpango1.0-dev pkg-config ffmpeg \
-            texlive texlive-latex-extra texlive-lang-french cm-super dvisvgm
+            texlive texlive-latex-extra texlive-lang-french cm-super dvisvgm fonts-cmu
           pip install -q manim
 
       - name: Calculer les vidéos

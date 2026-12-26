@@ -4,7 +4,7 @@ import math
 import numpy as np
 from manim import *
 from .da import *
-from .textes import mx
+from .textes import mx, arrondir
 
 
 # ---------- Lumière et ondes ----------
@@ -31,7 +31,7 @@ def wl_color(wl):
     return "#%02X%02X%02X" % tuple(int(255 * max(0, min(1, x * f))) for x in (r, g, b))
 
 
-def onde(x0, x1, y, A, lam, phi=0.0, c=LUM, sw=4, xr=None, n=None):
+def onde(x0, x1, y, A, lam, phi=0.0, c=LUM, sw=TR_COURBE, xr=None, n=None):
     """Onde LISSE y = A sin(2π(x − xr)/λ − φ), de x0 à x1 (φ croissant : elle avance vers la droite).
     Pour une onde qui avance : ValueTracker sur φ + always_redraw (jamais k(x − ct) avec t grand)."""
     xr = x0 if xr is None else xr
@@ -42,7 +42,7 @@ def onde(x0, x1, y, A, lam, phi=0.0, c=LUM, sw=4, xr=None, n=None):
         pts.append([x, y + A * math.sin(2 * PI * (x - xr) / lam - phi), 0])
     m = VMobject(stroke_color=c, stroke_width=sw)
     m.set_points_smoothly(pts)
-    return m
+    return arrondir(m)
 
 
 def photon(a, b, c=LUM, lam=0.35, A=0.16, sw=3):
@@ -89,16 +89,16 @@ def axe_nm(x0, x1, y, fs=22):
     """Échelle orientée et graduée en longueur d'onde (400 à 800 nm) sous une bande de x0 à x1."""
     c = GRIS_AXES
     xl = lambda l: x0 + (l - 400) / 400 * (x1 - x0)
-    fl = Arrow([x0 - 0.15, y, 0], [x1 + 0.35, y, 0], buff=0, color=c, stroke_width=2.5, tip_length=0.16,
+    fl = Arrow([x0 - 0.15, y, 0], [x1 + 0.35, y, 0], buff=0, color=c, stroke_width=TR_AXE, tip_length=0.16,
                max_tip_length_to_length_ratio=0.5, max_stroke_width_to_length_ratio=50)
-    ticks = VGroup(*[Line([xl(l), y - 0.07, 0], [xl(l), y + 0.07, 0], color=c, stroke_width=2) for l in range(400, 801, 100)])
+    ticks = VGroup(*[Line([xl(l), y - 0.07, 0], [xl(l), y + 0.07, 0], color=c, stroke_width=TR_CARTE) for l in range(400, 801, 100)])
     nb = VGroup(*[MathTex(str(l), color=SOFT, font_size=fs).next_to([xl(l), y, 0], DOWN, buff=0.16) for l in range(400, 801, 100)])
     lb = MathTex(r"\lambda\ (\mathrm{nm})", color=SOFT, font_size=fs + 4).next_to(fl.get_end(), RIGHT, buff=0.1)
     return VGroup(fl, ticks, nb, lb)
 
 
 # ---------- Graphes ----------
-def trace(ax, f, x0, x1, color=WHITE, sw=4, n=240):
+def trace(ax, f, x0, x1, color=WHITE, sw=TR_COURBE, n=240):
     """Courbe construite point par point à partir de ax.c2p."""
     pts = [ax.c2p(x0 + (x1 - x0) * i / n, f(x0 + (x1 - x0) * i / n)) for i in range(n + 1)]
     m = VMobject(stroke_color=color, stroke_width=sw)
@@ -134,15 +134,15 @@ def repere(xr, yr, xl, yl, centre, xlab=r"t\ (\mathrm{ms})", ylab=r"u\ (\mathrm{
     ax.move_to(centre)
     x0, x1, y0, y1 = xr[0], xr[1], yr[0], yr[1]
     O = ax.c2p(x0, y0)
-    kw = dict(buff=0, color=c, stroke_width=2.5, tip_length=0.16, max_tip_length_to_length_ratio=0.5,
+    kw = dict(buff=0, color=c, stroke_width=TR_AXE, tip_length=0.16, max_tip_length_to_length_ratio=0.5,
               max_stroke_width_to_length_ratio=50)
     fx = Arrow(O, ax.c2p(x1, y0) + RIGHT * 0.35, **kw)
     fy = Arrow(O, ax.c2p(x0, y1) + UP * 0.3, **kw)
     decor = VGroup(fx, fy)
     for x in (xticks or []):
-        decor.add(Line(ax.c2p(x, y0) + DOWN * 0.06, ax.c2p(x, y0) + UP * 0.06, color=c, stroke_width=2))
+        decor.add(Line(ax.c2p(x, y0) + DOWN * 0.06, ax.c2p(x, y0) + UP * 0.06, color=c, stroke_width=TR_CARTE))
     for y in (yticks or []):
-        decor.add(Line(ax.c2p(x0, y) + LEFT * 0.06, ax.c2p(x0, y) + RIGHT * 0.06, color=c, stroke_width=2))
+        decor.add(Line(ax.c2p(x0, y) + LEFT * 0.06, ax.c2p(x0, y) + RIGHT * 0.06, color=c, stroke_width=TR_CARTE))
     for x in (xnums or []):
         decor.add(MathTex(_nb(x), color=SOFT, font_size=fs).next_to(ax.c2p(x, y0), DOWN, buff=0.14))
     for y in (ynums or []):
@@ -158,7 +158,7 @@ def repere(xr, yr, xl, yl, centre, xlab=r"t\ (\mathrm{ms})", ylab=r"u\ (\mathrm{
 def atome(sym, c, r=0.24, fs=20, charge=None, lab=WHITE, bord=WHITE):
     """Atome ou ion monoatomique : boule colorée, symbole ET charge à l'intérieur (ex. Cu²⁺).
     Le texte est réduit s'il ne tient pas dans la boule."""
-    d = Circle(radius=r, stroke_color=bord, stroke_width=1.5, fill_color=c, fill_opacity=1)
+    d = Circle(radius=r, stroke_color=bord, stroke_width=TR_ETIQUETTE, fill_color=c, fill_opacity=1)
     g = VGroup(d)
     if sym or charge:
         s = (r"\mathrm{%s}" % sym if sym else "") + (r"^{%s}" % charge if charge else "")
@@ -244,18 +244,27 @@ def oeil(xo, yo, R):
 
 
 # ---------- Points et lueurs ----------
-def lueur(m, c=LUEUR, force=0.7, n=4, w=5):
-    """Lueur derrière m : copies sans remplissage, traits de plus en plus larges et transparents (z_index -1).
-    Pour un résultat, préférer self.briller(m), qui la fait pulser."""
-    g = VGroup()
-    for i in range(n, 0, -1):
-        cp = m.copy()
-        cp.clear_updaters()
-        cp.set_fill(opacity=0)
-        cp.set_stroke(c, width=w * i, opacity=min(1.0, 0.14 * force / i ** 0.6))
-        g.add(cp)
-    g.set_z_index(-1)
-    return g
+def lueur(m, c=LUEUR, force=0.42, rayon=0.17):
+    """Lueur lisse derrière m : son dessin flouté puis teinté (image à fond transparent, z_index -1).
+    Pour un résultat, préférer self.briller(m), qui la fait pulser. C'est une image : ne pas la mettre dans un VGroup."""
+    from scipy.ndimage import gaussian_filter
+    marge, ppu = 4 * rayon, 120                         # pixels par unité
+    L, H = m.width + 2 * marge, m.height + 2 * marge
+    cam = Camera(background_color="#000000", pixel_width=int(L * ppu), pixel_height=int(H * ppu), frame_width=L, frame_height=H)
+    cp = m.copy()
+    cp.clear_updaters()
+    cp.set_fill("#FFFFFF", 1).set_stroke("#FFFFFF", 5, 1).move_to(ORIGIN)
+    cam.reset()
+    cam.capture_mobjects([cp])
+    a = cam.pixel_array[:, :, 0].astype(float) / 255
+    a = 0.65 * gaussian_filter(a, rayon * ppu) + 0.35 * gaussian_filter(a, 0.4 * rayon * ppu)
+    a *= force / max(a.max(), 1e-6)
+    im = np.zeros(a.shape + (4,), dtype=np.uint8)
+    im[:, :, :3] = np.round(np.array(ManimColor(c).to_rgb()) * 255)
+    im[:, :, 3] = np.round(a * 255)
+    g = ImageMobject(im)
+    g.height = H
+    return g.move_to(m).set_z_index(-1)
 
 
 def point_lumineux(c=ABSO, r=0.07, halo=0.6, n=12):

@@ -6,14 +6,17 @@ from commun import *
 
 class Demonstration(VideoBase):
     def construct(self):
-        self.demarrer("Module commun · démonstration")
+        # 0. Écran d'ouverture : la première ligne devient l'en-tête
+        self.ouvrir("Première · Chapitre 2.2", "Spectrophotométrie", "Bilan")
+        self.pause(1.0)
+        self.demarrer()
         # 1. Titre à écart fixe, cartes estompées sans bloc gris
         self.set_q("1 · Titres et estompage")
         self.titre("Trois familles de propriétés")
         cartes = VGroup()
         for icone, nom in ((mx(r"\rho", RHO, 80), "Propriétés physiques"), (tube_essai(h=1.3), "Tests chimiques"),
                            (becher(1.3, 1.3), "Dissolution")):
-            cadre = RoundedRectangle(corner_radius=0.2, width=3.7, height=2.9, stroke_color=GRIS2, stroke_width=2)
+            cadre = RoundedRectangle(corner_radius=0.2, width=4.0, height=2.9, stroke_color=GRIS2, stroke_width=TR_CARTE)
             cartes.add(VGroup(cadre, VGroup(icone, tx(nom, 24)).arrange(DOWN, buff=0.35).move_to(cadre)))
         cartes.arrange(RIGHT, buff=0.4).set_y(-0.2)
         self.apparait(cartes[0])
@@ -25,7 +28,7 @@ class Demonstration(VideoBase):
         self.vider()
         # 2. Page de calcul : étiquettes et cadres ne se touchent jamais
         self.set_q("2 · Calcul rédigé")
-        self.question(r"Calculer la masse volumique $\rho$ d'un liquide de masse 780 g et de volume 1,00 L.")
+        self.question(r"Calculer la masse volumique $\rho$ du liquide (780 g pour 1,00 L).")
         fs = 56
         E = row(mx(r"\rho", RHO, fs), mx("=", WHITE, fs), frac(mx("m", MASSE, fs), mx("V", VOL, fs)))
         AN = row(mx(r"\rho", RHO, fs), mx("=", WHITE, fs),
