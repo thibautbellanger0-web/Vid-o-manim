@@ -1,4 +1,4 @@
-"""Démonstration du module commun (environ 1 min) : à rendre après chaque modification du module.
+"""Démonstration du module commun (environ 45 s) : à rendre après chaque modification du module.
 Sur GitHub : Actions → Rendu Manim → Run workflow, fichier = commun/demonstration.py (jamais rendu tout seul)."""
 from manim import *
 from commun import *
@@ -54,4 +54,29 @@ class Demonstration(VideoBase):
         self.dire("L'énergie apportée rompt des liaisons au lieu d'agiter les molécules : "
                   "la température $T$ reste égale à $T_{eb}$, c'est le palier.", lire=0.5)
         self.effacer_sous_titre()
+        self.vider()
+        # 4. Verrerie : catalogue complet, puis une dilution
+        self.set_q("4 · Verrerie")
+        rangs = [[becher(), erlenmeyer(), ballon(), tube_essai(), verre_a_pied(), cristallisoir(), cuve_spectro(), cuve_ccm()],
+                 [fiole_jaugee(bouchon=True), pipette_jaugee(poire=True), eprouvette(), burette(verse=8), compte_gouttes(), pissette(),
+                  entonnoir(filtre=True), agitateur(), verre_de_montre(solide=ORANGE), ampoule_a_decanter(), refrigerant()],
+                 [flacon(), bouteille(etiquette="?"), dosette(), cloche(), glacon(), potence(), seringue(30)]]
+        for r in rangs:
+            g = ajuster(VGroup(*r).arrange(RIGHT, buff=0.45, aligned_edge=DOWN), 12.8, 4.8).move_to([0, -0.3, 0])
+            self.apparait(g, rt=0.6)
+            self.pause(1.2)
+            self.vider(rt=0.4)
+        b = becher(niveau=0.6, c=CONC).move_to([-4, -1, 0])
+        p = pipette_jaugee(h=2.4, niveau=0, c=CONC, poire=True).move_to(b.fond() + UP * 0.12, aligned_edge=DOWN)
+        f = fiole_jaugee(r=0.6, niveau=0, c=CONC).move_to([3, -0.85, 0])
+        self.p(FadeIn(p), FadeIn(b), FadeIn(f), rt=0.6)
+        self.p(p.remplir(1), b.remplir(0.5), rt=1.5)
+        self.p(p.animate.move_to(f.ouverture(-0.25), aligned_edge=DOWN), rt=1.2)
+        self.p(p.remplir(0), f.remplir(0.2), rt=1.5)
+        self.estomper(b, extra=[FadeOut(p)])
+        self.p(f.remplir(1, op=0.25), rt=1.5)
+        self.raviver(b)
+        self.p(f.pencher(1.0), rt=1.2)
+        self.conclusion("On prélève à la pipette, puis on complète avec de l'eau jusqu'au trait de jauge.")
+        self.pause(1.5)
         self.vider()

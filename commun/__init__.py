@@ -16,4 +16,5 @@ ajouter plutôt que modifier, et rendre commun/demonstration.py après chaque ch
 from .da import *
 from .textes import *
 from .objets import *
+from .dessins import *
 from .scene import *

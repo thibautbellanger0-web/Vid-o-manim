@@ -196,15 +196,32 @@ class OutilsVideo:
         g.set_x(x)
         return g
 
-    def page(self, *lignes_, top=None, bottom=ZONE_BAS, x=0.0, w=LARGEUR):
+    def page(self, *lignes_, top=None, bottom=ZONE_BAS, x=0.0, w=LARGEUR, colonnes=None):
         """Page de calcul : expression littérale, application numérique, résultat, alignés à gauche.
         La place du cadre et des étiquettes est réservée et n'est JAMAIS réduite : s'il manque de la place, seules
-        les formules rapetissent. Renvoie le VGroup des lignes."""
+        les formules rapetissent. Renvoie le VGroup des lignes.
+        colonnes : True = expression à gauche, application numérique et résultat à droite ; None = automatique,
+        seulement si une seule colonne obligerait à réduire les formules sous 85 %."""
         etiq = etiquette("Application numérique", SOFT).height + ECART_ETIQUETTE
         top = (self.haut() if top is None else top) - (0.2 + 0.06 + etiq)
         ecarts = [0.95] + [0.35] * (len(lignes_) - 2) if len(lignes_) > 1 else []
         dispo = top - bottom - sum(ecarts)
         f = min(1.0, w / max(l.width for l in lignes_), dispo / sum(l.height for l in lignes_))
+        if colonnes or (colonnes is None and f < 0.85 and len(lignes_) > 1):
+            E, D = lignes_[0], lignes_[1:]
+            f2 = min(1.0, (w - 1.6) / (E.width + max(l.width for l in D)), (top - bottom - 0.45 * (len(D) - 1)) / sum(l.height for l in D),
+                     (top - bottom) / E.height)
+            if colonnes or f2 > f + 0.05:
+                for l in lignes_:
+                    l.scale(f2)
+                large = max(l.width for l in D)
+                vide = min(2.6, w - E.width - large)
+                y = top - max(0.0, (E.height - D[0].height) / 2)      # l'expression ne monte pas dans la question
+                for l in D:
+                    l.shift([-l.get_left()[0], y - l.get_top()[1], 0])
+                    y = l.get_bottom()[1] - 0.45
+                E.shift([-vide - E.get_right()[0], D[0].get_center()[1] - E.get_center()[1], 0])
+                return VGroup(*lignes_).set_x(x)
         if f < 0.6:
             self.avertir("page de calcul trop remplie (formules réduites à %d %%) : la découper en 2 écrans" % (100 * f))
         for l in lignes_:
@@ -283,7 +300,7 @@ class OutilsVideo:
         self.p(Create(box), FadeIn(lab), FadeIn(t, shift=UP * 0.15), rt=rt)
         return VGroup(g, lab)
 
-    def conclusion(self, s, rt=1.0, fs=24):
+    def conclusion(self, s, rt=1.0, fs=30):
         """Vidéos de cours et bilans : phrase de conclusion en blanc, sans cadre ni étiquette « Phrase réponse »."""
         t = paragraphe(s, fs, WHITE, w=12.4, centre=True).set_x(0).to_edge(DOWN, buff=0.5)
         self.p(FadeIn(t, shift=UP * 0.15), rt=rt)

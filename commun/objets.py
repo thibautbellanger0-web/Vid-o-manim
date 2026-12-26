@@ -1,6 +1,5 @@
-"""Bibliothèque d'objets dessinés : un seul fichier, un objet = une fonction.
-Contient les objets des vidéos déjà validées. Le chantier 3 redessinera ici, un par un, ceux qui en ont besoin
-(bécher, tube à essai, pipette…) : garder les mêmes noms et le même ordre des morceaux [0], [1]…"""
+"""Graphes, lumière, entités microscopiques, optique, points lumineux : un objet = une fonction.
+La verrerie et les objets redessinés (chantier 3) sont dans dessins.py."""
 import math
 import numpy as np
 from manim import *
@@ -116,104 +115,6 @@ def aire(ax, f, x0, x1, color, op=0.5, n=12):
 def aire_couleurs(ax, f, x0=380, x1=645, pas=5, op=0.8):
     """Aire sous la courbe, colorée selon la longueur d'onde (nm)."""
     return VGroup(*[aire(ax, f, w, w + pas, wl_color(w + pas / 2), op, n=2) for w in range(x0, x1, pas)])
-
-
-# ---------- Verrerie (d'après le profil réel) ----------
-def _profil(rf, y0, y1, n=60, dr=0.0):
-    """Contour fermé d'un objet de révolution vu de face : rf(y) = demi-largeur, de y0 à y1."""
-    ys = [y0 + (y1 - y0) * k / n for k in range(n + 1)]
-    droite = [[max(rf(y) - dr, 0.005), y, 0] for y in ys]
-    gauche = [[-max(rf(y) - dr, 0.005), y, 0] for y in reversed(ys)]
-    return droite + gauche
-
-
-def fiole_jaugee(c=EAU, op=0.35, r=0.85, niveau_col=1.0):
-    """Fiole jaugée dessinée d'après son profil réel : fond plat, panse ronde, long col.
-    [0] liquide de la panse, [1] liquide du col (jusqu'au trait), [2] VGroup(verre, repère du col), [3] trait de jauge."""
-    R = r
-    yc, rn = 0.75 * R, 0.16 * R
-    ys = yc + 1.25 * R                              # fin de l'épaule (raccord panse / col)
-    yj = ys
-    H = yj + 2.1 * R                               # haut du col
-    yt = yj + 1.35 * R                             # trait de jauge
-
-    def rf(y):
-        if y <= yc:                                # bas de la panse : sphère tronquée (fond plat)
-            return math.sqrt(max(R * R - (y - yc) ** 2, 0))
-        if y <= ys:                                # épaule en poire jusqu'au col
-            u = (y - yc) / (ys - yc)
-            return rn + (R - rn) * ((1 + math.cos(PI * u)) / 2) ** 0.9
-        r_ = rn
-        if y > H - 0.12:
-            r_ += (y - (H - 0.12)) * 0.25          # léger évasement du col
-        return r_
-    verre = Polygon(*_profil(rf, 0, H, 90), stroke_color=WHITE, stroke_width=2.5, fill_opacity=0)
-    liq_b = Polygon(*_profil(rf, 0.04, yj - 0.05, 60, 0.05), stroke_width=0, fill_color=c, fill_opacity=op)
-    liq_c = Polygon(*_profil(rf, yj - 0.05, yj - 0.05 + (yt - yj) * niveau_col, 10, 0.04), stroke_width=0,
-                    fill_color=c, fill_opacity=op)
-    col = Rectangle(width=2 * rn, height=H - yj, stroke_width=0, fill_opacity=0).move_to([0, (yj + H) / 2, 0])
-    trait = Line([-rn - 0.12, yt, 0], [rn + 0.12, yt, 0], color=WHITE, stroke_width=2.5)
-    g = VGroup(liq_b, liq_c, VGroup(verre, col), trait)
-    g.shift(DOWN * H / 2)
-    return g
-
-
-def pipette_jaugee(c=EAU, op=0.6, h=2.6):
-    """Pipette jaugée d'après son profil réel : pointe effilée, tube fin, renflement allongé, trait de jauge.
-    [0] liquide (jusqu'au trait), [1] verre, [2] trait."""
-    rt, rb = 0.05, 0.19
-    yb0, yb1 = 0.30 * h, 0.62 * h                  # renflement
-
-    def rf(y):
-        if y < 0.12 * h:
-            return 0.018 + (rt - 0.018) * y / (0.12 * h)
-        if yb0 <= y <= yb1:
-            u = (y - yb0) / (yb1 - yb0)
-            return rt + (rb - rt) * math.sin(PI * u) ** 0.6
-        return rt
-    ytr = 0.80 * h
-    verre = Polygon(*_profil(rf, 0, h, 120), stroke_color=WHITE, stroke_width=2, fill_opacity=0)
-    liq = Polygon(*_profil(rf, 0.02, ytr, 100, 0.025), stroke_width=0, fill_color=c, fill_opacity=op)
-    trait = Line([-rt - 0.1, ytr, 0], [rt + 0.1, ytr, 0], color=WHITE, stroke_width=2)
-    g = VGroup(liq, verre, trait)
-    g.shift(DOWN * h / 2)
-    return g
-
-
-def _rf_tube(r):
-    def rf(y):
-        return math.sqrt(max(r * r - (r - y) ** 2, 0)) if y < r else r
-    return rf
-
-
-def tube_essai(h=1.8, r=0.22, c=WHITE, op=0.25, niveau=0.55):
-    """Tube à essai (fond rond, ouvert en haut) : [0] liquide, [1] verre."""
-    rf = _rf_tube(r)
-    P = _profil(rf, 0, h, 50)
-    n = len(P) // 2
-    ouvert = P[n:] + P[:n]                            # du haut à gauche vers le haut à droite
-    verre = VMobject(stroke_color=WHITE, stroke_width=2.5)
-    verre.set_points_as_corners([[ouvert[0][0] - 0.06, h + 0.02, 0]] + ouvert + [[ouvert[-1][0] + 0.06, h + 0.02, 0]])
-    liq = Polygon(*_profil(rf, 0.03, niveau * h, 40, 0.035), stroke_width=0, fill_color=c, fill_opacity=op)
-    g = VGroup(liq, verre)
-    g.shift(DOWN * h / 2)
-    return g
-
-
-def becher(w=2.6, h=2.8, c=EAU, op=0.65, niveau=0.72):
-    """Bécher : [0] liquide, [1] verre (avec bec), [2] graduations."""
-    x0, x1, y0, y1 = -w / 2, w / 2, -h / 2, h / 2
-    rc = 0.18
-    verre = VMobject(stroke_color=WHITE, stroke_width=3)
-    verre.set_points_as_corners([[x0 - 0.16, y1 + 0.1, 0], [x0, y1 - 0.06, 0], [x0, y0 + rc, 0],
-                                 [x0 + rc * 0.3, y0 + rc * 0.3, 0], [x0 + rc, y0, 0], [x1 - rc, y0, 0],
-                                 [x1 - rc * 0.3, y0 + rc * 0.3, 0], [x1, y0 + rc, 0], [x1, y1, 0]])
-    yl = y0 + niveau * h
-    liq = Polygon([x0 + 0.05, yl, 0], [x0 + 0.05, y0 + rc, 0], [x0 + rc, y0 + 0.05, 0], [x1 - rc, y0 + 0.05, 0],
-                  [x1 - 0.05, y0 + rc, 0], [x1 - 0.05, yl, 0], stroke_width=0, fill_color=c, fill_opacity=op)
-    grad = VGroup(*[Line([x1 - 0.3, y0 + h * k / 5, 0], [x1 - 0.08, y0 + h * k / 5, 0], color=GRIS2,
-                         stroke_width=1.5) for k in (1, 2, 3)])
-    return VGroup(liq, verre, grad)
 
 
 # ---------- Repère orienté et gradué ----------
